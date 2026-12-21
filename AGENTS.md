@@ -16,8 +16,8 @@ dotnet build src/PermitSDK.AspNet.sln -c Release --no-restore -warnaserror
 dotnet format src/PermitSDK.AspNet.sln --verify-no-changes --no-restore
 dotnet test --project tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj \
   -c Release --no-build
-pnpm --dir .github/scripts test
-.github/scripts/node_modules/.bin/prek run --all-files
+pnpm test
+pnpm exec prek run --all-files
 ```
 
 - Test the middleware with local fixtures. Cover anonymous requests, missing claims, grants,
@@ -26,6 +26,6 @@ pnpm --dir .github/scripts test
   Comma-separated actions are alternatives within a single check.
 - Change the schema or generator settings in `src/NSwagConfiguration.nswag`, then run
   `./generate_openapi.sh`. Keep generated output in sync with the configuration.
-- Review and commit lockfiles alongside dependency changes. Keep Node dependencies in
-  `.github/scripts`. Use local notification previews and tests with synthetic data.
+- Review and commit lockfiles alongside dependency changes. Keep the private Node package
+  at the root and workflow helpers in `.github/scripts`. Test notifications with synthetic data.
 - For an existing application's 1.x to 2.0 upgrade, follow [MIGRATION.md](MIGRATION.md).
