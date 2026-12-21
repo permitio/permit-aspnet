@@ -3,8 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Primitives;
-using Newtonsoft.Json;
+using System.Text.Json;
 
 namespace PermitSDK.AspNet.Tests;
 
@@ -93,7 +92,7 @@ public class ResourceInputBuilderTests
             {
                 Headers =
                 {
-                    { headerKey, new StringValues(TestResourceKey) }
+                    [headerKey] = TestResourceKey
                 }
             }
         };
@@ -125,7 +124,7 @@ public class ResourceInputBuilderTests
                 testResourceKey = TestResourceKey
             }
         };
-        var bodyJson = JsonConvert.SerializeObject(bodyObj);
+        var bodyJson = JsonSerializer.Serialize(bodyObj);
         var memoryStream = new MemoryStream(Encoding.UTF8.GetBytes(bodyJson));
         var httpContext = new DefaultHttpContext
         {
@@ -308,7 +307,7 @@ public class ResourceInputBuilderTests
             {
                 Headers =
                 {
-                    { headerKey, new StringValues(TestTenant) }
+                    [headerKey] = TestTenant
                 }
             }
         };
@@ -340,7 +339,7 @@ public class ResourceInputBuilderTests
                 testTenant = TestTenant
             }
         };
-        var bodyJson = JsonConvert.SerializeObject(bodyObj);
+        var bodyJson = JsonSerializer.Serialize(bodyObj);
         var memoryStream = new MemoryStream(Encoding.UTF8.GetBytes(bodyJson));
         var httpContext = new DefaultHttpContext
         {
@@ -659,7 +658,8 @@ public class ResourceInputBuilderTests
         return new ResourceInputBuilder(options);
     }
 
-    private static IServiceProvider BuildServiceProvider(Action<ServiceCollection>? configureService = null)
+    private static IServiceProvider BuildServiceProvider(
+        Action<ServiceCollection>? configureService = null)
     {
         var services = new ServiceCollection();
         configureService?.Invoke(services);

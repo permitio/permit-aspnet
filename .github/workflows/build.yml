@@ -1,0 +1,93 @@
+name: Build and test the SDK
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  test:
+    name: Build, check and pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.405
+      - name: Validate the release version and ancestry
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: bash .github/scripts/check-release.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .github/scripts/package.json
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        env:
+          npm_config_ignore_scripts: 'true'
+        with:
+          package_json_file: .github/scripts/package.json
+          run_install: false
+      - name: Restore and audit NuGet dependencies
+        run: bash .github/scripts/audit.sh "$RUNNER_TEMP/nuget-audit.json"
+      - name: Audit and install locked workflow tools
+        working-directory: .github/scripts
+        run: |
+          pnpm audit --audit-level=low
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Regenerate the PDP client from its committed schema
+        run: |
+          dotnet tool restore
+          bash generate_openapi.sh
+          git diff --exit-code -- src/Services/PdpService.cs src/Services/PdpService.Contracts.cs
+      - name: Run formatting, lint, types and pre-commit checks
+        run: .github/scripts/node_modules/.bin/prek run --all-files --show-diff-on-failure
+      - name: Test workflow logic
+        run: pnpm --dir .github/scripts test
+      - name: Build each target framework
+        run: dotnet build src/PermitSDK.AspNet.sln -c Release --no-restore -warnaserror
+      - name: Run offline tests on both runtimes
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          project=tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj
+          for framework in net10.0 net11.0; do
+            dotnet test --project "$project" -c Release -f "$framework" --no-build --report-trx \
+              --coverlet --coverlet-output-format cobertura \
+              --results-directory "$RUNNER_TEMP/tests/$framework"
+          done
+          bash .github/scripts/check-tests.sh "$RUNNER_TEMP/tests"
+      - name: Retain test results and coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: offline-test-results
+          path: ${{ runner.temp }}/tests
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+      - name: Verify the published 2.0.0 API baseline
+        run: bash .github/scripts/fetch-baseline.sh
+      - name: Validate API compatibility, inspect the package and list its dependencies
+        run: bash .github/scripts/pack.sh
+      - name: Save the checked release package
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget
+          path: ${{ runner.temp }}/nuget
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": ["https://api.nuget.org/v3/index.json"],
+  "projects": [
+    {
+      "path": "tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj"
+    },
+    {
+      "path": "src/PermitSDK.AspNet.csproj",
+      "frameworks": [
+        {
+          "framework": "net10.0",
+          "transitivePackages": [
+            {
+              "id": "Example.Client",
+              "resolvedVersion": "1.0.0",
+              "vulnerabilities": [
+                {
+                  "severity": "High",
+                  "advisoryurl": "https://example.invalid/advisories/GHSA-demo"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,10 @@
-﻿namespace PermitSDK.AspNet;
+namespace PermitSDK.AspNet;
 
 /// <summary>
 /// Attribute to decorate controllers and actions with Permit permissions.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
-public class PermitAttribute: Attribute, IPermitData
+public class PermitAttribute : Attribute, IPermitData
 {
     /// <summary>
     /// Create a Permit attribute.
@@ -19,41 +19,41 @@ public class PermitAttribute: Attribute, IPermitData
 
     /// <inheritdoc />
     public string Action { get; init; }
-    
+
     /// <inheritdoc />
     public string ResourceType { get; }
-    
+
     /// <inheritdoc />
     public string? Tenant { get; set; }
-    
+
     /// <inheritdoc />
     public string? TenantFromRoute { get; set; }
-    
+
     /// <inheritdoc />
     public string? TenantFromHeader { get; set; }
-    
+
     /// <inheritdoc />
     public string? TenantFromQuery { get; set; }
-    
+
     /// <inheritdoc />
 
     public string? TenantFromClaim { get; set; }
 
     /// <inheritdoc />
     public string? TenantFromBody { get; set; }
-    
+
     /// <inheritdoc />
     public Type? TenantProviderType { get; set; }
-    
+
     /// <inheritdoc />
     public string? ResourceKey { get; set; }
-    
+
     /// <inheritdoc />
     public string? ResourceKeyFromRoute { get; set; }
-    
+
     /// <inheritdoc />
     public string? ResourceKeyFromHeader { get; set; }
-    
+
     /// <inheritdoc />
     public string? ResourceKeyFromQuery { get; set; }
 
@@ -62,13 +62,13 @@ public class PermitAttribute: Attribute, IPermitData
 
     /// <inheritdoc />
     public string? ResourceKeyFromBody { get; set; }
-    
+
     /// <inheritdoc />
     public Type? ResourceKeyProviderType { get; set; }
-    
+
     /// <inheritdoc />
     public Type? AttributesProviderType { get; set; }
-    
+
     /// <inheritdoc />
     public Type? ContextProviderType { get; set; }
 }

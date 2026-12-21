@@ -47,7 +47,7 @@ internal class ResourceInputBuilder(PermitOptions options) : IResourceInputBuild
                 data.ResourceKeyProviderType,
                 options.GlobalResourceKeyProviderType);
 
-            if (isSpecified && resourceKey == null)
+            if (isSpecified && string.IsNullOrWhiteSpace(resourceKey))
             {
                 _isFailed = true;
             }
@@ -74,7 +74,7 @@ internal class ResourceInputBuilder(PermitOptions options) : IResourceInputBuild
                 data.TenantProviderType,
                 options.GlobalTenantProviderType);
 
-            if (isSpecified && tenant == null)
+            if (isSpecified && string.IsNullOrWhiteSpace(tenant))
             {
                 _isFailed = true;
             }
@@ -144,13 +144,13 @@ internal class ResourceInputBuilder(PermitOptions options) : IResourceInputBuild
 
         async Task TryAppendAttributesAsync()
         {
-            if (_isFailed || (data.AttributesProviderType == null && options.GlobalAttributesProviderType == null))
+            var providerType = data.AttributesProviderType ?? options.GlobalAttributesProviderType;
+            if (_isFailed || providerType == null)
             {
                 return;
             }
 
-            var providerType = data.AttributesProviderType ?? options.GlobalAttributesProviderType;
-            var attributes = await httpContext.GetProviderValues(providerType!);
+            var attributes = await httpContext.GetProviderValues(providerType);
             if (attributes == null)
             {
                 _isFailed = true;
@@ -163,13 +163,13 @@ internal class ResourceInputBuilder(PermitOptions options) : IResourceInputBuild
 
         async Task TryAppendContextAsync()
         {
-            if (_isFailed || (data.ContextProviderType == null && options.GlobalContextProviderType == null))
+            var providerType = data.ContextProviderType ?? options.GlobalContextProviderType;
+            if (_isFailed || providerType == null)
             {
                 return;
             }
 
-            var providerType = data.ContextProviderType ?? options.GlobalContextProviderType;
-            var context = await httpContext.GetProviderValues(providerType!);
+            var context = await httpContext.GetProviderValues(providerType);
             if (context == null)
             {
                 _isFailed = true;
@@ -187,16 +187,14 @@ internal class ResourceInputBuilder(PermitOptions options) : IResourceInputBuild
 
         string? GetValueFromHeader(string headerName)
         {
-            _ = httpContext.Request.Headers
-                .TryGetValue(headerName, out var value);
-            return value;
+            var values = httpContext.Request.Headers[headerName];
+            return values.Count == 1 ? values[0] : null;
         }
 
         string? GetValueFromQuery(string queryParameter)
         {
-            _ = httpContext.Request.Query
-                .TryGetValue(queryParameter, out var value);
-            return value;
+            var values = httpContext.Request.Query[queryParameter];
+            return values.Count == 1 ? values[0] : null;
         }
 
         string? GetValueFromClaim(string claimType)
@@ -206,47 +204,38 @@ internal class ResourceInputBuilder(PermitOptions options) : IResourceInputBuild
 
         async Task<string?> GetValueFromBody(string jsonPropertyPath)
         {
-            string requestBody;
-
-            using (var reader = new StreamReader(httpContext.Request.Body, leaveOpen: true))
+            httpContext.Request.EnableBuffering();
+            var body = httpContext.Request.Body;
+            try
             {
-                requestBody = await reader.ReadToEndAsync();
-                httpContext.Request.Body.Position = 0;
-            }
-
-            var jsonDocument = JsonDocument.Parse(requestBody);
-            var node = GetJsonElement(jsonDocument.RootElement, jsonPropertyPath);
-            return GetJsonElementValue(node);
-        }
-
-        static JsonElement GetJsonElement(JsonElement jsonElement, string path)
-        {
-            if (jsonElement.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-            {
-                return default;
-            }
-
-            var segments = path.Split(JsonSeparator, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var t in segments)
-            {
-                jsonElement = jsonElement.TryGetProperty(t, out var value) ? value : default;
-
-                if (jsonElement.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                using var document = await JsonDocument.ParseAsync(
+                    body, cancellationToken: httpContext.RequestAborted);
+                var node = document.RootElement;
+                foreach (var part in jsonPropertyPath.Split(JsonSeparator))
                 {
-                    return default;
+                    if (part.Length == 0 || node.ValueKind != JsonValueKind.Object
+                        || !node.TryGetProperty(part, out node))
+                    {
+                        return null;
+                    }
                 }
+
+                return node.ValueKind switch
+                {
+                    JsonValueKind.String => node.GetString(),
+                    JsonValueKind.Number => node.GetRawText(),
+                    _ => null
+                };
             }
-
-            return jsonElement;
-        }
-
-        static string? GetJsonElementValue(JsonElement jsonElement)
-        {
-            return
-                jsonElement.ValueKind != JsonValueKind.Null &&
-                jsonElement.ValueKind != JsonValueKind.Undefined
-                    ? jsonElement.ToString()
-                    : default;
+            catch (JsonException)
+            {
+                // A malformed body cannot identify a resource for authorization.
+                return null;
+            }
+            finally
+            {
+                body.Position = 0;
+            }
         }
     }
 }
