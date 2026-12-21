@@ -27,6 +27,30 @@ interface Workflow {
 const workflow = parse(readFileSync('.github/workflows/tests.yml', 'utf8')) as Workflow;
 const { jobs } = workflow;
 
+test('Dependabot checks the private tooling package and keeps Node types compatible', () => {
+  const plan = parse(readFileSync('.github/dependabot.yml', 'utf8')) as {
+    updates: { 'package-ecosystem': string; directory: string; ignore?: unknown[] }[];
+  };
+  const npm = plan.updates.filter((update) => update['package-ecosystem'] === 'npm');
+  assert.deepEqual(
+    npm.map(({ directory }) => directory),
+    ['/'],
+  );
+  assert.deepEqual(npm[0]?.ignore, [
+    { 'dependency-name': '@types/node', 'update-types': ['version-update:semver-major'] },
+  ]);
+  const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+    private: boolean;
+    engines: { node: string };
+    devDependencies: { '@types/node': string };
+  };
+  assert.equal(manifest.private, true);
+  assert.equal(
+    manifest.devDependencies['@types/node'].split('.')[0],
+    manifest.engines.node.split('.')[0],
+  );
+});
+
 test('CI protects every PR and requires every relevant job', () => {
   assert.deepEqual(workflow.on, { pull_request: null, push: { branches: ['main'] } });
   assert.deepEqual(workflow.permissions, { contents: 'read' });

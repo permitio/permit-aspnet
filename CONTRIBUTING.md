@@ -37,16 +37,17 @@ classes for handwritten behavior so regeneration preserves it.
 
 ## Workflow tools and Git hooks
 
-The private project in `.github/scripts` contains the workflow and hook tools. Install the
-Node.js and pnpm versions pinned in its [package.json](.github/scripts/package.json).
+The private [package.json](package.json) at the repository root declares the workflow
+and hook tools so Dependabot can check them. Install its pinned Node.js and pnpm versions.
+Keep `@types/node` on the same major version as Node.js when updating the runtime.
 The notification tests also use Bash and `jq`. Run the hook commands from the repository root.
 
 ```sh
-pnpm --dir .github/scripts audit --audit-level=low
-pnpm --dir .github/scripts install --frozen-lockfile --ignore-scripts
-.github/scripts/node_modules/.bin/prek install
-.github/scripts/node_modules/.bin/prek run --all-files
-pnpm --dir .github/scripts test
+pnpm audit --audit-level=low
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm exec prek install
+pnpm exec prek run --all-files
+pnpm test
 ```
 
 The hooks check formatting, lint, types, lockfile consistency, workflows, shell scripts,
