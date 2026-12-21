@@ -1,365 +1,309 @@
+using System.Reflection;
 using System.Security.Claims;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Moq;
-using Moq.Protected;
+using Microsoft.Extensions.Logging.Abstractions;
 using PermitSDK.AspNet.Services;
-using PermitSDK.AspNet.Tests.Mock;
 
 namespace PermitSDK.AspNet.Tests;
 
-public class PermitMiddlewareTests
+public class PermitMiddlewareTests(LoopbackServers servers) : IClassFixture<LoopbackServers>
 {
-    private const string TestResourceType = "article";
-    private const string TestAction = "read";
-    private const string TestMultiAction = $"{FailTestAction},{TestAction}";
-    private const string FailTestMultiAction = $"{FailTestAction},{FailTestAction}";
-    private const string FailTestAction = "fail";
-    private const string FailTestResourceType = "fail";
-    private const string DefaultUserKey = "defaultUserKey";
-    private const string ProviderUserKey = "testUserKey";
-    private readonly Mock<ILogger<PermitMiddleware>> _loggerMock = new();
-    private static PermitAttribute SuccessTestAttribute => new(TestAction, TestResourceType);
-    private static PermitData SuccessTestData => new(TestAction, TestResourceType);
-    private static PermitAttribute FailTestAttribute => new(FailTestAction, FailTestResourceType);
-    private static PermitData FailTestData => new(FailTestAction, FailTestResourceType);
-    private static PermitAttribute SuccessTestMultiAttribute => new(TestMultiAction, TestResourceType);
-    private static PermitAttribute FailTestMultiAttribute => new(FailTestMultiAction, TestResourceType);
-
-    [Fact]
-    public async Task NoActionDescriptor_Ok()
+    [Theory]
+    [InlineData("public", 200)]
+    [InlineData("read", 401)]
+    [InlineData("read?identity=unsigned", 401)]
+    [InlineData("read?identity=empty", 401)]
+    [InlineData("read?identity=unknown", 401)]
+    [InlineData("read?identity=sub", 200)]
+    [InlineData("read?identity=object", 200)]
+    [InlineData("read?identity=qualified", 200)]
+    [InlineData("read?identity=name", 200)]
+    [InlineData("write?identity=sub", 403)]
+    [InlineData("either?identity=sub", 200)]
+    [InlineData("neither?identity=sub", 403)]
+    [InlineData("both?identity=sub", 403)]
+    [InlineData("invalid-action?identity=sub", 403)]
+    [InlineData("invalid-type?identity=sub", 403)]
+    [InlineData("controller/read", 401)]
+    [InlineData("controller/read?identity=sub", 200)]
+    [InlineData("controller/write?identity=sub", 403)]
+    [InlineData("controller/repeated?identity=sub", 200)]
+    [InlineData("controller/either?identity=sub", 200)]
+    [InlineData("controller/neither?identity=sub", 403)]
+    [InlineData("controller/denied?identity=sub", 403)]
+    [InlineData("tenant?identity=sub", 403)]
+    [InlineData("tenant?identity=sub&org=", 403)]
+    [InlineData("tenant?identity=sub&org=default&org=other", 403)]
+    [InlineData("tenant?identity=sub&org=default", 200)]
+    [InlineData("resource/deny?identity=sub", 403)]
+    [InlineData("resource/missing?identity=sub", 403)]
+    [InlineData("resource/error?identity=sub", 503)]
+    [InlineData("resource/rejected?identity=sub", 503)]
+    [InlineData("resource/null?identity=sub", 503)]
+    [InlineData("resource/invalid?identity=sub", 503)]
+    [InlineData("resource/redirect?identity=sub", 503)]
+    public async Task EnforcesPoliciesBeforeInvokingTheEndpoint(string path, int expected)
     {
-        // q
-        var httpContext = new DefaultHttpContext();
-        var pdpService = GetPdpService(_ => { });
-        var resourceInputBuilderFactoryMock = new Mock<Func<IResourceInputBuilder>>();
-        var middleware = new PermitMiddleware(Success,
-            pdpService,
-            resourceInputBuilderFactoryMock.Object,
-            new PermitOptions(),
-            _loggerMock.Object);
-
-        // Act
-        await middleware.InvokeAsync(httpContext, null!);
-
-        // Assert
-        Assert.Equal(200, httpContext.Response.StatusCode);
-    }
-
-    [Fact]
-    public async Task NoUserKey_Ok()
-    {
-        // Arrange
-        var httpContext = GetContext(withUser: false);
-        var pdpService = GetPdpService(_ => { });
-        var resourceInputBuilderFactoryMock = new Mock<Func<IResourceInputBuilder>>();
-        var middleware = new PermitMiddleware(Success,
-            pdpService,
-            resourceInputBuilderFactoryMock.Object,
-            new PermitOptions(),
-            _loggerMock.Object);
-
-        // Act
-        await middleware.InvokeAsync(httpContext, null!);
-
-        // Assert
-        Assert.Equal(200, httpContext.Response.StatusCode);
-    }
-
-    [Fact]
-    public async Task NoAttributes_Ok()
-    {
-        // Arrange
-        var httpContext = GetContext();
-        var pdpService = GetPdpService(_ => { });
-        var resourceInputBuilderFactoryMock = new Mock<Func<IResourceInputBuilder>>();
-        var middleware = new PermitMiddleware(Success,
-            pdpService,
-            resourceInputBuilderFactoryMock.Object,
-            new PermitOptions(),
-            _loggerMock.Object);
-
-        // Act
-        await middleware.InvokeAsync(httpContext, null!);
-
-        // Assert
-        Assert.Equal(200, httpContext.Response.StatusCode);
+        using var response = await servers.Client.GetAsync(
+            path, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, (int)response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(expected == 200 ? "endpoint" : string.Empty, body);
     }
 
     [Theory]
-    [InlineData(UserIdClaimTypes.Subject)]
-    [InlineData(UserIdClaimTypes.NameIdentifier)]
-    [InlineData(UserIdClaimTypes.FullyQualifiedId)]
-    [InlineData(UserIdClaimTypes.ObjectIdentifier)]
-    public async Task ActionOnResource_UserKeyFromClaims_Ok(string userIdClaimType)
+    [InlineData("""{"doc":{"id":"123"},"org":"default"}""", 200)]
+    [InlineData("""{"doc":{"id":123},"org":"default"}""", 200)]
+    [InlineData("""{"doc":{"id":"123"}}""", 403)]
+    [InlineData("""{"doc":null}""", 403)]
+    [InlineData("""{"doc":3}""", 403)]
+    [InlineData("""{"doc":{"id":""}}""", 403)]
+    [InlineData("""{"doc":{"id":[]}}""", 403)]
+    [InlineData("invalid", 403)]
+    [InlineData("", 403)]
+    public async Task RewindsBodyAfterCheckingKeys(string body, int expected)
     {
-        await RunMiddlewareAsync(controllerAttributes: [SuccessTestAttribute], userIdClaimType: userIdClaimType);
-    }
-
-    [Fact]
-    public async Task ActionOnResource_UserKeyFromProvider_Ok()
-    {
-        var options = new PermitOptions
-        {
-            GlobalUserKeyProviderType = typeof(TestUserKeyProvider)
-        };
-        await RunMiddlewareAsync(controllerAttributes: [SuccessTestAttribute], options: options,
-            userKey: ProviderUserKey);
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await servers.Client.PostAsync(
+            "body?identity=sub", content, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, (int)response.StatusCode);
+        var result = await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(expected == 200 ? body : string.Empty, result);
     }
 
     [Theory]
-    [MemberData(nameof(MiddlewareTestData))]
-    public async Task ActionOnResource_WithAttributes(string runName, bool isAllowed,
-        PermitAttribute[]? controllerAttributes, PermitAttribute[]? actionAttributes)
+    [InlineData(typeof(ValidProvider), 200)]
+    [InlineData(typeof(FaultyProvider), 401)]
+    [InlineData(typeof(string), 401)]
+    public async Task GlobalProviderMustReturnAnIdentity(Type provider, int expected)
     {
-        await RunMiddlewareAsync(isAllowed, controllerAttributes, actionAttributes);
+        var options = new PermitOptions { GlobalUserKeyProviderType = provider };
+        using var client = new HttpClient { BaseAddress = servers.PdpAddress };
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "test-only");
+        client.DefaultRequestHeaders.Add("X-Test", "present");
+        using var pdp = new PdpService(client);
+        var middleware = new PermitMiddleware(
+            context =>
+            {
+                context.Response.StatusCode = 200;
+                return Task.CompletedTask;
+            },
+            pdp, () => new ResourceInputBuilder(options), options,
+            NullLogger<PermitMiddleware>.Instance);
+        var context = new DefaultHttpContext();
+        context.Response.StatusCode = 500;
+        context.SetEndpoint(new Endpoint(
+            null, new EndpointMetadataCollection(new PermitData("read", "article")), "test"));
+        await middleware.InvokeAsync(context, context.RequestServices);
+        Assert.Equal(expected, context.Response.StatusCode);
     }
 
     [Fact]
-    public async Task ActionOnResource_WithMinimalApi()
+    public async Task DescriptorOnlyMetadataStillRequiresAnIdentity()
     {
-        await RunMiddlewareAsync(endpointMetadata: [SuccessTestData]);
-    }
-    
-    [Fact]
-    public async Task ActionOnResource_WithMinimalApi_Fail()
-    {
-        await RunMiddlewareAsync(false, endpointMetadata: [FailTestData]);
-    }
-
-    public static IEnumerable<object?[]> MiddlewareTestData =>
-        new List<object?[]>
+        var descriptor = new ControllerActionDescriptor
         {
-            // name, expectedResponse, controllerAttributes, actionAttributes
-            new object?[]
-            {
-                "Single controller wrong attribute: false",
-                false, new[] { FailTestAttribute }, null
-            },
-            new object?[]
-            {
-                "Single action wrong attribute: false",
-                false, null, new[] { FailTestAttribute }
-            },
-            new object?[]
-            {
-                "Single controller attribute: true",
-                true, new[] { SuccessTestAttribute }, null
-            },
-            new object?[]
-            {
-                "Single action attribute: true",
-                true, null, new[] { SuccessTestAttribute }
-            },
-            new object?[]
-            {
-                "Multiple controller attributes: true",
-                true, new[] { SuccessTestAttribute, SuccessTestAttribute }, null
-            },
-            new object?[]
-            {
-                "Multiple controller attributes: false",
-                false, new[] { SuccessTestAttribute, FailTestAttribute }, null
-            },
-            new object?[]
-            {
-                "Multiple action attributes: true",
-                true, null, new[] { SuccessTestAttribute, SuccessTestAttribute }
-            },
-            new object?[]
-            {
-                "Multiple action attributes: false",
-                false, null, new[] { SuccessTestAttribute, FailTestAttribute }
-            },
-            new object?[]
-            {
-                "Multiple attributes: true",
-                true, new[] { SuccessTestAttribute }, new[] { SuccessTestAttribute }
-            },
-            new object?[]
-            {
-                "Multiple attributes: false",
-                false, new[] { SuccessTestAttribute }, new[] { FailTestAttribute }
-            },
-            new object?[]
-            {
-                "Multiple attributes 2: false",
-                false, new[] { FailTestAttribute }, new[] { SuccessTestAttribute }
-            },
-            new object?[]
-            {
-                "Multi action on controller: true",
-                false,  new[] { SuccessTestMultiAttribute }, null
-            },
-            new object?[]
-            {
-                "Multi action on controller: false",
-                false,  new[] { FailTestMultiAttribute }, null
-            },
+            ControllerTypeInfo = typeof(ArticleController).GetTypeInfo(),
+            MethodInfo = typeof(ArticleController).GetMethod(nameof(ArticleController.Read))!
         };
+        var context = new DefaultHttpContext();
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(descriptor), "test"));
+        var options = new PermitOptions();
+        using var pdp = new PdpService(new HttpClient { BaseAddress = servers.PdpAddress });
+        var middleware = new PermitMiddleware(
+            _ => throw new InvalidOperationException("Endpoint must not run."),
+            pdp, () => new ResourceInputBuilder(options), options,
+            NullLogger<PermitMiddleware>.Instance);
 
-    private async Task RunMiddlewareAsync(
-        bool expected = true,
-        PermitAttribute[]? controllerAttributes = null,
-        PermitAttribute[]? actionAttributes = null,
-        IPermitData[]? endpointMetadata = null,
-        PermitOptions? options = null,
-        string userIdClaimType = UserIdClaimTypes.NameIdentifier,
-        string userKey = DefaultUserKey)
-    {
-        // Arrange
-        var pdpService = GetPdpServiceFromAllowed(userKey, TestAction, TestResourceType, null);
-        var resourceInputBuilderFactoryMock = new Mock<Func<IResourceInputBuilder>>();
-        resourceInputBuilderFactoryMock.Setup(m => m.Invoke().BuildAsync(It.Is<IPermitData>(a =>
-                a.ResourceType == TestResourceType && a.Action == TestAction), It.IsAny<HttpContext>()))
-            .ReturnsAsync(new Resource(null, null, null, null, TestResourceType));
-        
-        resourceInputBuilderFactoryMock.Setup(m => m.Invoke().BuildAsync(It.Is<IPermitData>(a =>
-                a.ResourceType == FailTestResourceType && a.Action == FailTestAction), It.IsAny<HttpContext>()))
-            .ReturnsAsync(new Resource(null, null, null, null, FailTestResourceType));
-
-        var middleware = new PermitMiddleware(Success,
-            pdpService,
-            resourceInputBuilderFactoryMock.Object,
-            options ?? new PermitOptions(),
-            _loggerMock.Object);
-
-        var httpContext = GetContext(
-            withUser: true,
-            userIdClaimType,
-            controllerAttributes,
-            actionAttributes,
-            endpointMetadata);
-
-        // Act
-        await middleware.InvokeAsync(httpContext, null!);
-
-        // Assert
-        var expectedResponseCode = expected ? 200 : 403;
-        Assert.Equal(expectedResponseCode, httpContext.Response.StatusCode);
+        await middleware.InvokeAsync(context, context.RequestServices);
+        Assert.Equal(401, context.Response.StatusCode);
     }
 
-    private static DefaultHttpContext GetContext(
-        bool withUser = true,
-        string userIdClaimType = UserIdClaimTypes.NameIdentifier,
-        PermitAttribute[]? controllerAttributes = null,
-        PermitAttribute[]? actionAttributes = null,
-        IPermitData[]? endpointMetadata = null)
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path")]
+    [InlineData("file:///tmp")]
+    [InlineData("https://example.org/#foo")]
+    [InlineData("https://example.org/?query")]
+    public void RejectsInvalidPdpConfiguration(string url)
     {
-        EndpointMetadataCollection? endpointMetadataCollection = null;
-        if (controllerAttributes?.Length > 0 || actionAttributes?.Length > 0)
-        {
-            var actionDescriptor = new ControllerActionDescriptor
+        var services = new ServiceCollection();
+        Assert.Throws<InvalidOperationException>(() => services.AddPermit(
+            new PermitOptions { ApiKey = "test-only", PdpUrl = url }));
+    }
+
+    [Fact]
+    public void RejectsBlankKeys()
+    {
+        var services = new ServiceCollection();
+        Assert.Throws<InvalidOperationException>(() =>
+            services.AddPermit(new PermitOptions { ApiKey = " " }));
+    }
+
+    private sealed class ValidProvider : IPermitUserKeyProvider
+    {
+        public Task<User> GetUserKeyAsync(HttpContext httpContext) =>
+            Task.FromResult(new User(null, null, null, "alice", null));
+    }
+
+    private sealed class FaultyProvider : IPermitUserKeyProvider
+    {
+        public Task<User> GetUserKeyAsync(HttpContext httpContext) =>
+            throw new InvalidOperationException("Unavailable provider");
+    }
+}
+
+[Route("controller")]
+[Permit("read", "article")]
+public sealed class ArticleController : ControllerBase
+{
+    [HttpGet("read")]
+    public string Read() => "endpoint";
+
+    [HttpGet("write")]
+    [Permit("write", "article")]
+    public string Write() => "endpoint";
+
+    [HttpGet("repeated")]
+    [Permit("read", "article")]
+    [Permit("read", "article")]
+    public string Repeated() => "endpoint";
+
+    [HttpGet("either")]
+    [Permit("write,read", "article")]
+    public string Either() => "endpoint";
+
+    [HttpGet("neither")]
+    [Permit("write,remove", "article")]
+    public string Neither() => "endpoint";
+
+    [HttpGet("denied")]
+    [Permit("read", "article")]
+    [Permit("write", "article")]
+    public string Denied() => "endpoint";
+}
+
+public sealed class LoopbackServers : IAsyncLifetime
+{
+    private readonly WebApplication pdp = Builder().Build();
+    private WebApplication app = null!;
+    public Uri PdpAddress => new(pdp.Urls.Single() + "/gateway/");
+    public HttpClient Client { get; private set; } = null!;
+
+    private static WebApplicationBuilder Builder()
+    {
+        var builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions
             {
-                ControllerName = "MockedController",
-                ActionName = "MockedAction",
-                ControllerTypeInfo = new FakeTypeInfo(controllerAttributes ?? []),
-                MethodInfo = new FakeMethodInfo(actionAttributes ?? [])
+                ApplicationName = typeof(ArticleController).Assembly.FullName
+            });
+        builder.Logging.ClearProviders();
+        return builder;
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        pdp.Urls.Add("http://127.0.0.1:0");
+        pdp.MapPost("/gateway/allowed", Decide);
+        pdp.MapGet("/redirect", () => Results.Json(new { allow = true }));
+        await pdp.StartAsync(TestContext.Current.CancellationToken);
+
+        var builder = Builder();
+        builder.Services.AddControllers();
+        builder.Configuration["Permit:ApiKey"] = "test-only";
+        builder.Configuration["Permit:PdpUrl"] = PdpAddress.AbsoluteUri.TrimEnd('/');
+        builder.Services.AddPermit(builder.Configuration, options =>
+        {
+            options.BeforeSendCallbackAsync = request =>
+            {
+                request.Headers.Add("X-Test", "present");
+                return Task.CompletedTask;
             };
-            endpointMetadataCollection = new EndpointMetadataCollection(actionDescriptor);
-        }
-        else if (endpointMetadata?.Length > 0)
-        {
-            endpointMetadataCollection = new EndpointMetadataCollection(endpointMetadata.Cast<object>());
-        }
-
-        var endpoint = new Endpoint(
-            _ => Task.CompletedTask, // Dummy request delegate
-            endpointMetadataCollection,
-            "Test endpoint"
-        );
-
-        var endpointFeature = new EndpointFeature
-        {
-            Endpoint = endpoint
-        };
-
-        var featureCollection = new FeatureCollection();
-        featureCollection.Set<IEndpointFeature>(endpointFeature);
-        featureCollection.Set<IHttpRequestFeature>(new HttpRequestFeature());
-        featureCollection.Set<IHttpResponseFeature>(new HttpResponseFeature());
-        featureCollection.Set<IHttpResponseBodyFeature>(new StreamResponseBodyFeature(Stream.Null));
-
-        var httpContext = new DefaultHttpContext(featureCollection)
-        {
-            Response = { StatusCode = 500 }
-        };
-
-        if (!withUser)
-        {
-            return httpContext;
-        }
-
-        var claims = new List<Claim>
-        {
-            new(userIdClaimType, DefaultUserKey)
-        };
-        var identity = new ClaimsIdentity(claims, "TestAuthType");
-        httpContext.User = new ClaimsPrincipal(identity);
-        return httpContext;
-    }
-
-    private static Task Success(HttpContext context)
-    {
-        context.Response.StatusCode = 200;
-        return Task.CompletedTask;
-    }
-
-    private class EndpointFeature : IEndpointFeature
-    {
-        public Endpoint? Endpoint { get; set; }
-    }
-
-    private class TestUserKeyProvider : IPermitUserKeyProvider
-    {
-        public Task<User> GetUserKeyAsync(HttpContext httpContext)
-        {
-            return Task.FromResult(new User(null, null, null, ProviderUserKey, null));
-        }
-    }
-
-    private static PdpService GetPdpServiceFromAllowed(string userKey, string action, string type, string? resourceKey)
-    {
-        var serializationOptions = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
-        return GetPdpService(messageHandlerMock =>
-        {
-            messageHandlerMock.Protected()
-                .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(),
-                    ItExpr.IsAny<CancellationToken>())
-                .Returns(async (HttpRequestMessage request, CancellationToken token) =>
-                {
-                    var body = await request.Content!.ReadAsStringAsync(token);
-                    var allowedRequest = JsonSerializer.Deserialize<AuthorizationQuery>(body, serializationOptions)!;
-                    var responseAllowed =
-                        allowedRequest.Action == action &&
-                        allowedRequest.Resource.Type == type &&
-                        allowedRequest.Resource.Key == resourceKey &&
-                        allowedRequest.User.Key == userKey;
-
-                    var response = new HttpResponseMessage();
-                    var content = JsonSerializer.Serialize(new AuthorizationResult(responseAllowed, null, null, null),
-                        serializationOptions);
-                    response.Content = new StringContent(content);
-                    return response;
-                })
-                .Verifiable();
         });
+
+        app = builder.Build();
+        app.Urls.Add("http://127.0.0.1:0");
+        app.UseRouting();
+        app.Use((context, next) =>
+        {
+            var kind = context.Request.Query["identity"].ToString();
+            var claim = kind switch
+            {
+                "sub" or "empty" or "unsigned" => UserIdClaimTypes.Subject,
+                "object" => UserIdClaimTypes.ObjectIdentifier,
+                "qualified" => UserIdClaimTypes.FullyQualifiedId,
+                "name" => UserIdClaimTypes.NameIdentifier,
+                _ => "unknown"
+            };
+            var value = kind == "empty" ? " " : "alice";
+            var scheme = kind is "" or "unsigned" ? null : "test";
+            var identity = new ClaimsIdentity([new Claim(claim, value)], scheme);
+            context.User = new ClaimsPrincipal(identity);
+            return next(context);
+        });
+        app.UsePermit();
+        app.MapControllers();
+        app.MapGet("/public", () => "endpoint");
+        app.MapGet("/read", () => "endpoint").RequirePermit("read", "article");
+        app.MapGet("/write", () => "endpoint").RequirePermit("write", "article");
+        app.MapGet("/either", () => "endpoint").RequirePermit("write, read", "article");
+        app.MapGet("/neither", () => "endpoint").RequirePermit("write,remove", "article");
+        app.MapGet("/both", () => "endpoint")
+            .RequirePermit("read", "article").RequirePermit(new PermitData("write", "article"));
+        app.MapGet("/invalid-action", () => "endpoint").RequirePermit(" ", "article");
+        app.MapGet("/invalid-type", () => "endpoint").RequirePermit("read", "");
+        app.MapGet("/tenant", () => "endpoint")
+            .RequirePermit("read", "article", data => data.TenantFromQuery = "org");
+        app.MapGet("/resource/{id}", () => "endpoint")
+            .RequirePermit("read", "article", data => data.ResourceKeyFromRoute = "id");
+        app.MapPost("/body", async (HttpContext context) =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            return await reader.ReadToEndAsync(context.RequestAborted);
+        }).RequirePermit("read", "article", data =>
+        {
+            data.ResourceKeyFromBody = "doc.id";
+            data.TenantFromBody = "org";
+        });
+
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        Client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
     }
 
-    private static PdpService GetPdpService(Action<Mock<HttpMessageHandler>> mockSetup)
+    private static IResult Decide(AuthorizationQuery query, HttpRequest request)
     {
-        var handlerMock = new Mock<HttpMessageHandler>();
-        mockSetup(handlerMock);
-        var httpClient = new HttpClient(handlerMock.Object);
-        httpClient.BaseAddress = new Uri("http://localhost");
-        return new PdpService(httpClient);
+        if (request.Headers.Authorization != "Bearer test-only"
+            || request.Headers["X-Test"] != "present")
+        {
+            return Results.Unauthorized();
+        }
+
+        var allow = query.User.Key == "alice" && query.Action == "read"
+            && query.Resource.Type == "article" && query.Resource.Tenant == "default";
+        return query.Resource.Key switch
+        {
+            "error" => Results.Text("sensitive error", statusCode: 500),
+            "rejected" => Results.UnprocessableEntity(new { detail = Array.Empty<string>() }),
+            "null" => Results.Text("null", "application/json"),
+            "invalid" => Results.Text("invalid", "application/json"),
+            "redirect" => Results.Redirect("/redirect"),
+            "missing" => Results.Json(new { }),
+            "deny" => Results.Json(new { allow = false }),
+            _ => Results.Json(new { allow })
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await app.DisposeAsync();
+        await pdp.DisposeAsync();
     }
 }

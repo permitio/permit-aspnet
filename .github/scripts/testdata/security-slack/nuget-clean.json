@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": ["https://api.nuget.org/v3/index.json"],
+  "projects": [
+    {
+      "path": "tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj"
+    },
+    {
+      "path": "src/PermitSDK.AspNet.csproj"
+    }
+  ]
+}

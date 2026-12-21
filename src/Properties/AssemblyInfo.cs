@@ -1,3 +1,3 @@
 using System.Runtime.CompilerServices;
 
-[assembly:InternalsVisibleTo("PermitSDK.AspNet.Tests")]
+[assembly: InternalsVisibleTo("PermitSDK.AspNet.Tests")]

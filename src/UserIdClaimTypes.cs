@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 
 namespace PermitSDK.AspNet;
 
@@ -15,7 +15,8 @@ public static class UserIdClaimTypes
     /// <summary>
     /// Represents the object identifier claim type.
     /// </summary>
-    public const string ObjectIdentifier = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+    public const string ObjectIdentifier =
+        "http://schemas.microsoft.com/identity/claims/objectidentifier";
 
     /// <summary>
     /// Represents the fully qualified ID claim type.

@@ -12,5 +12,5 @@ public interface IResourceInputBuilder
     /// Create the <see cref="Resource"/> instance.
     /// </summary>
     /// <returns></returns>
-    Task<Resource?> BuildAsync(IPermitData data, HttpContext httpContext);    
+    Task<Resource?> BuildAsync(IPermitData data, HttpContext httpContext);
 }

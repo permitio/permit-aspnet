@@ -1,4 +1,3 @@
-﻿using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -20,7 +19,6 @@ public static class PermitExtensions
     /// <param name="configuration">Configuration reference</param>
     /// <param name="configureOptions">Function to configure global providers</param>
     /// <returns></returns>
-    [ExcludeFromCodeCoverage]
     public static IServiceCollection AddPermit(this IServiceCollection services,
         IConfiguration configuration,
         Action<PermitOptions>? configureOptions = null)
@@ -36,26 +34,33 @@ public static class PermitExtensions
     /// </summary>
     /// <param name="services">Service collection</param>
     /// <param name="options">Permit SDK options</param>
-    /// <exception cref="ArgumentNullException"></exception>
+    /// <exception cref="InvalidOperationException">Invalid API key or PDP URL.</exception>
     /// <returns></returns>
-    [ExcludeFromCodeCoverage]
     public static IServiceCollection AddPermit(this IServiceCollection services,
         PermitOptions options)
     {
-        if (options.ApiKey == null)
+        if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
             throw new InvalidOperationException("API key not set.");
         }
 
-        services
-            .AddSingleton(options);
+        if (!Uri.TryCreate(options.PdpUrl, UriKind.Absolute, out var url)
+            || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps)
+            || url.UserInfo.Length > 0 || url.Query.Length > 0 || url.Fragment.Length > 0)
+        {
+            throw new InvalidOperationException("Set Permit:PdpUrl to an HTTP or HTTPS base URL.");
+        }
+
+        var baseAddress = new Uri(url.AbsoluteUri.TrimEnd('/') + "/");
+        services.AddSingleton(options);
 
         var httpClientBuilder = services.AddHttpClient<PdpService>(client =>
         {
-            client.BaseAddress = new Uri(options.PdpUrl);
+            client.BaseAddress = baseAddress;
             client.DefaultRequestHeaders.Add("Authorization", $"Bearer {options.ApiKey}");
             client.DefaultRequestHeaders.Add("x-permit-sdk-language", "permitio-aspnet-sdk");
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() =>
+            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         if (options.BeforeSendCallbackAsync != null)
         {
@@ -71,7 +76,6 @@ public static class PermitExtensions
     /// </summary>
     /// <param name="applicationBuilder">Application builder</param>
     /// <returns></returns>
-    [ExcludeFromCodeCoverage]
     public static IApplicationBuilder UsePermit(
         this IApplicationBuilder applicationBuilder)
     {
@@ -83,8 +87,9 @@ public static class PermitExtensions
 
         Func<IResourceInputBuilder> resourceInputBuilderFactory =
             () => new ResourceInputBuilder(options);
-        var pdp = applicationBuilder.ApplicationServices.GetService<PdpService>();
-        var logger = applicationBuilder.ApplicationServices.GetService<ILogger<PermitMiddleware>>();
+        var pdp = applicationBuilder.ApplicationServices.GetRequiredService<PdpService>();
+        var logger = applicationBuilder.ApplicationServices
+            .GetRequiredService<ILogger<PermitMiddleware>>();
 
         return applicationBuilder.UseMiddleware<PermitMiddleware>(
             pdp, resourceInputBuilderFactory, options, logger);
@@ -102,7 +107,8 @@ public static class PermitExtensions
             providerType, provider => provider.GetValueAsync(httpContext), httpContext);
     }
 
-    internal static Task<Dictionary<string, object>?> GetProviderValues(this HttpContext httpContext, Type providerType)
+    internal static Task<Dictionary<string, object>?> GetProviderValues(
+        this HttpContext httpContext, Type providerType)
     {
         return RunProviderAsync<IPermitValuesProvider, Dictionary<string, object>>(
             providerType, provider => provider.GetValues(httpContext), httpContext);
@@ -137,8 +143,10 @@ public static class PermitExtensions
         {
             return await getValues(provider);
         }
-        catch (Exception)
+        catch (Exception error) when (!httpContext.RequestAborted.IsCancellationRequested)
         {
+            httpContext.RequestServices?.GetService<ILogger<PermitMiddleware>>()?
+                .LogError("Permit provider failed with {ErrorType}", error.GetType().Name);
             return null;
         }
     }
