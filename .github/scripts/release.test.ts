@@ -657,7 +657,7 @@ esac`,
         RUNNER_TEMP: folder,
         RELEASE_VERSION: VERSION,
         TARGETS: 'net8.0;net10.0;net11.0',
-        SDKS: '8.0.1 10.0.1 11.0.1',
+        SDKS: '8.0.1 9.0.1 10.0.1 11.0.1',
         INSTALLED: 'tested',
         ...overrides,
       },
@@ -674,7 +674,7 @@ esac`,
   const feed = 'https://api.nuget.org/v3/index.json';
   const tested = {
     status: 0,
-    runs: 3,
+    runs: 4,
     addresses: [feed, nuget],
     patterns: ['*', 'PermitSDK.AspNet'],
   };
@@ -682,9 +682,10 @@ esac`,
   // A pull request has no release version.
   assert.deepEqual(run([nuget], { RELEASE_VERSION: '', DECLARED: VERSION }), tested);
   // NuGet drops one of two sources with the same address, and the packages mapped to it.
-  assert.deepEqual(run([]), { status: 0, runs: 3, addresses: [feed], patterns: ['*'] });
+  assert.deepEqual(run([]), { status: 0, runs: 4, addresses: [feed], patterns: ['*'] });
   assert.equal(run([nuget], { INSTALLED: 'other' }).status, 1);
-  assert.equal(run([nuget], { SDKS: '10.0.1 11.0.1' }).status, 1);
+  assert.equal(run([nuget], { SDKS: '9.0.1 10.0.1 11.0.1' }).status, 1);
+  assert.equal(run([nuget], { SDKS: '8.0.1 10.0.1 11.0.1' }).status, 1);
   // Without a target, the script would test nothing and pass.
   assert.equal(run([nuget], { TARGETS: '' }).status, 1);
 });
@@ -796,7 +797,7 @@ test('every pull request installs its package in customer projects', () => {
   assert.equal(install.if, "inputs.version == ''");
 });
 
-test('customer projects run without secrets, on every .NET version of the package', () => {
+test('customer projects run without secrets, on .NET 9 and every version of the package', () => {
   const setup = (name: string) =>
     jobs[name]?.steps?.find(({ uses }) => uses?.startsWith('actions/setup-dotnet@'))?.with;
   assert.deepEqual(jobs['test-package']?.permissions, { contents: 'read' });
@@ -804,13 +805,14 @@ test('customer projects run without secrets, on every .NET version of the packag
   assert.match(JSON.stringify(jobs['test-package']), /consumer\.sh \\"\$RUNNER_TEMP\/nuget\\"/u);
   assert.match(JSON.stringify(jobs['verify']), /consumer\.sh"/u);
   const targets = /<TargetFrameworks>([^<]+)</u.exec(PROJECT)?.[1]?.split(';');
+  assert.ok(targets);
   const pinned = JSON.parse(readFileSync('global.json', 'utf8')).sdk.version;
   for (const name of ['test-package', 'verify']) {
     assert.equal(setup(name)?.['global-json-file'], 'global.json');
     const installed = `${String(setup(name)?.['dotnet-version'])}${pinned}`.split('\n');
     assert.deepEqual(
-      installed.map((version) => `net${version.split('.')[0]}.0`),
-      targets,
+      new Set(installed.map((version) => `net${version.split('.')[0]}.0`)),
+      new Set([...targets, 'net9.0']),
       name,
     );
   }

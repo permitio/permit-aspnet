@@ -37,7 +37,7 @@ A version number is used up by its first upload. nuget.org never replaces or del
 | -------------- | ----------------------------------------------------------------------------- |
 | `validate`     | Checks the tag, commit, changelog, `CI` and the protection of `release`       |
 | `build`        | Builds and tests once, checks the public API, and records a hash of each file |
-| `test-package` | Installs the package in new applications on .NET 8, 10 and 11 and runs them   |
+| `test-package` | Installs the package in new applications on .NET 8 to 11 and runs them        |
 | Approval       | A person allows publishing, which cannot be undone                            |
 | `publish`      | Attests the files, then pushes the package and its symbols                    |
 | `verify`       | Waits for nuget.org, compares the contents and repeats the new applications   |

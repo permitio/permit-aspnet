@@ -177,7 +177,20 @@ esac
   assert.equal(scan('1 commits scanned.', 127), 2);
 });
 
-test('both runtimes must run all offline tests and cover changed SDK lines', (context) => {
+const targets = (path: string) =>
+  /<TargetFrameworks>([^<]+)</u.exec(readFileSync(path, 'utf8'))?.[1]?.split(';');
+
+test('the offline tests run on every .NET version of the package', () => {
+  const shipped = targets('src/PermitSDK.AspNet.csproj');
+  assert.ok(shipped);
+  assert.deepEqual(targets('tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj'), shipped);
+  const loop = `for framework in ${shipped.join(' ')}; do`;
+  for (const path of ['.github/workflows/build.yml', '.github/scripts/check-tests.sh']) {
+    assert.ok(readFileSync(path, 'utf8').includes(loop), path);
+  }
+});
+
+test('every runtime must run all offline tests and cover changed SDK lines', (context) => {
   const folder = tempDirectory(context);
   writeFileSync(
     join(folder, 'git'),
@@ -192,13 +205,7 @@ test('both runtimes must run all offline tests and cover changed SDK lines', (co
         COVERAGE_BASE: 'a'.repeat(40),
       },
     }).status;
-  const report = (
-    runtime: string,
-    total: number,
-    passed: number,
-    hits: number,
-    name = 'PermitSDK.AspNet',
-  ) => {
+  const results = (runtime: string, total: number, passed: number) => {
     const directory = join(folder, runtime);
     mkdirSync(directory, { recursive: true });
     writeFileSync(
@@ -207,26 +214,41 @@ test('both runtimes must run all offline tests and cover changed SDK lines', (co
         <Counters total="${total}" passed="${passed}"/>
       </ResultSummary></TestRun>`,
     );
+  };
+  const coverage = (runtime: string, hits: number, name = 'PermitSDK.AspNet') => {
     writeFileSync(
-      join(directory, 'coverage.cobertura.1.xml'),
+      join(folder, runtime, 'coverage.cobertura.1.xml'),
       `<coverage><packages><package name="${name}"><classes><class filename="Api.cs"><lines>
          <line number="1" hits="1"/>
          <line number="2" hits="${hits}"/>
        </lines></class></classes></package></packages></coverage>`,
     );
   };
-  report('net10.0', 3, 3, 1);
+  const runtimes = ['net8.0', 'net10.0', 'net11.0'];
+  for (const runtime of runtimes) {
+    assert.equal(run(), 1);
+    results(runtime, 2, 2);
+  }
+  coverage('net10.0', 1);
   assert.equal(run(), 1);
-  report('net11.0', 0, 0, 1);
+  coverage('net11.0', 0);
   assert.equal(run(), 1);
-  report('net11.0', 2, 1, 1);
+  coverage('net11.0', 1, 'Unrelated.Assembly');
   assert.equal(run(), 1);
-  report('net11.0', 2, 2, 0);
-  assert.equal(run(), 1);
-  report('net11.0', 2, 2, 1, 'Unrelated.Assembly');
-  assert.equal(run(), 1);
-  report('net11.0', 2, 2, 1);
+  coverage('net11.0', 1);
   assert.equal(run(), 0);
+
+  for (const runtime of runtimes) {
+    for (const [total, passed] of [
+      [0, 0],
+      [2, 1],
+    ] as const) {
+      results(runtime, total, passed);
+      assert.equal(run(), 1);
+    }
+    results(runtime, 2, 2);
+    assert.equal(run(), 0);
+  }
 });
 
 test('reject a substituted baseline before package validation', (context) => {

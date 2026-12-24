@@ -1,7 +1,7 @@
 # Contributing to the ASP.NET Core middleware
 
-Use the .NET SDK pinned in [global.json](global.json) alongside .NET SDK 10.0.405.
-The library targets .NET 8, 10 and 11. The test project runs on .NET 10 and 11.
+Use the .NET SDK pinned in [global.json](global.json) alongside .NET SDKs 8.0.428 and 10.0.405.
+The library targets .NET 8, 10 and 11, and the test project runs on each of them.
 Run commands from the repository root.
 
 ## Build and test locally
@@ -69,15 +69,16 @@ GITHUB_OUTPUT="$RUNNER_TEMP/output" bash .github/scripts/pack.sh
 ```
 
 The package and dependency inventory stay in `$RUNNER_TEMP/nuget`. Neither script publishes.
-CI also installs that package in new applications on .NET 8, 10 and 11. With those SDKs installed,
-run `bash .github/scripts/consumer.sh "$RUNNER_TEMP/nuget"` to do the same.
+CI also installs that package in new applications on .NET 8, 9, 10 and 11. With those SDKs
+installed, run `bash .github/scripts/consumer.sh "$RUNNER_TEMP/nuget"` to do the same.
 
 ## Pull requests
 
 Open a pull request against `main` with the behavior change, tests and any compatibility
-considerations. Add or update tests and examples for public API changes. CI checks both
-test targets and requires at least 70% coverage of changed executable lines in handwritten
-middleware code. Use the [security policy](SECURITY.md) for vulnerability reports.
+considerations. Add or update tests and examples for public API changes. CI runs the tests on
+.NET 8, 10 and 11. On .NET 10 and 11 it requires at least 70% coverage of changed executable
+lines in handwritten middleware code. Use the [security policy](SECURITY.md) for vulnerability
+reports.
 
 ## Publishing to NuGet
 

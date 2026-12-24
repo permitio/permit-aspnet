@@ -158,8 +158,8 @@ query parameters and fragments out of the URL. The client does not follow redire
 
 ## Test this repository
 
-From a [source checkout][source], install the SDK in [global.json][global] and the .NET 10
-runtime. The tests run on .NET 10 and 11 without a Permit account or a live PDP.
+From a [source checkout][source], install the SDK in [global.json][global] and the runtimes of
+.NET 8 and 10. The tests run on .NET 8, 10 and 11 without a Permit account or a live PDP.
 
 ```sh
 dotnet restore src/PermitSDK.AspNet.sln --locked-mode

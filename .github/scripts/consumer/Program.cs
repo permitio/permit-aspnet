@@ -1,5 +1,5 @@
 // Runs an application that uses the installed middleware, with a local stand-in for the PDP.
-// Only a user that the PDP allows may reach the protected route.
+// Only a user that the PDP allows may reach the protected route, and nobody without a PDP.
 using System.Net;
 using System.Reflection;
 using System.Security.Claims;
@@ -57,6 +57,24 @@ foreach ((string path, string? user, HttpStatusCode answer) in new[]
     ("/documents/1", "reader", HttpStatusCode.OK),
 })
 {
+    if (!await AnswersAsync(path, user, answer))
+    {
+        return 1;
+    }
+}
+
+await pdp.StopAsync();
+if (!await AnswersAsync("/documents/1", "reader", HttpStatusCode.ServiceUnavailable))
+{
+    return 1;
+}
+
+Console.WriteLine(
+    $"PermitSDK.AspNet {version} protected a route on .NET {Environment.Version}");
+return 0;
+
+async Task<bool> AnswersAsync(string path, string? user, HttpStatusCode answer)
+{
     using var request = new HttpRequestMessage(HttpMethod.Get, path);
     if (user != null)
     {
@@ -64,14 +82,12 @@ foreach ((string path, string? user, HttpStatusCode answer) in new[]
     }
 
     using HttpResponseMessage response = await client.SendAsync(request);
-    if (response.StatusCode != answer)
+    if (response.StatusCode == answer)
     {
-        Console.Error.WriteLine(
-            $"{path} answered {response.StatusCode} instead of {answer} to {user ?? "nobody"}.");
-        return 1;
+        return true;
     }
-}
 
-Console.WriteLine(
-    $"PermitSDK.AspNet {version} protected a route on .NET {Environment.Version}");
-return 0;
+    Console.Error.WriteLine(
+        $"{path} answered {response.StatusCode} instead of {answer} to {user ?? "nobody"}.");
+    return false;
+}

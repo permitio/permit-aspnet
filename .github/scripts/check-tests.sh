@@ -20,16 +20,24 @@ if [[ -n ${COVERAGE_BASE:-} ]]; then
          }' >"$changes"
 fi
 
-for framework in net10.0 net11.0; do
+for framework in net8.0 net10.0 net11.0; do
   trx=("$results/$framework/PermitSDK.AspNet.Tests_${framework}_"*.trx)
-  xml=("$results/$framework/coverage.cobertura."*.xml)
-  if [[ ${#trx[@]} != 1 || ${#xml[@]} != 1 ]]; then
-    echo "::error::Expected one test report and one coverage file for $framework."
+  if [[ ${#trx[@]} != 1 ]]; then
+    echo "::error::Expected one test report for $framework."
     exit 1
   fi
   if ! yq -p=xml -o=json '.TestRun.ResultSummary.Counters' "${trx[0]}" |
     jq -e '(.["+@total"] | tonumber) > 0 and .["+@total"] == .["+@passed"]' >/dev/null; then
     echo "::error::Expected a nonempty, fully passing test run on $framework."
+    exit 1
+  fi
+done
+
+# Coverlet would replace System.Text.Json on .NET 8.
+for framework in net10.0 net11.0; do
+  xml=("$results/$framework/coverage.cobertura."*.xml)
+  if [[ ${#xml[@]} != 1 ]]; then
+    echo "::error::Expected one coverage file for $framework."
     exit 1
   fi
 

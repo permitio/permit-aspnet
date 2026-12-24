@@ -36,6 +36,7 @@ jobs:
           global-json-file: global.json
           dotnet-version: |
             8.0.428
+            9.0.321
             10.0.405
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -67,15 +68,18 @@ jobs:
         run: |
           dotnet build src/PermitSDK.AspNet.sln -c Release --no-restore -warnaserror \
             ${RELEASE_VERSION:+"-p:Version=$RELEASE_VERSION"}
-      - name: Run offline tests on both runtimes
+      - name: Run offline tests on .NET 8, 10 and 11
         env:
           COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           project=tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj
-          for framework in net10.0 net11.0; do
+          for framework in net8.0 net10.0 net11.0; do
+            coverage=(--coverlet --coverlet-output-format cobertura)
+            if [[ $framework == net8.0 ]]; then
+              coverage=()
+            fi
             dotnet test --project "$project" -c Release -f "$framework" --no-build --report-trx \
-              --coverlet --coverlet-output-format cobertura \
-              --results-directory "$RUNNER_TEMP/tests/$framework"
+              "${coverage[@]}" --results-directory "$RUNNER_TEMP/tests/$framework"
           done
           bash .github/scripts/check-tests.sh "$RUNNER_TEMP/tests"
       - name: Retain test results and coverage

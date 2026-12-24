@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Install the package in a new application on each supported .NET version, as a customer would,
-# and run it. Usage: consumer.sh [FOLDER]. Without a folder, the package comes from nuget.org.
+# Install the package in a new application on .NET 9 and on each .NET version of the package, as a
+# customer would, and run it. Usage: consumer.sh [FOLDER]. Without a folder, the package comes
+# from nuget.org.
 scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=.github/scripts/package.sh
 source "$scripts/package.sh"
@@ -33,7 +34,9 @@ cat >"$work/nuget.config" <<XML
 </configuration>
 XML
 
-for framework in $frameworks; do
+for framework in $frameworks net9.0; do
+  # An application on .NET 9 gets the library for .NET 8.
+  target=${framework/net9.0/net8.0}
   major=${framework#net}
   major=${major%.0}
   mkdir "$work/$framework"
@@ -51,7 +54,7 @@ for framework in $frameworks; do
   dotnet build --configuration Release -warnaserror
   output=bin/Release/$framework
   library=$package_id.dll
-  if ! unzip -p "$built" "lib/$framework/$library" | cmp - "$output/$library"; then
+  if ! unzip -p "$built" "lib/$target/$library" | cmp - "$output/$library"; then
     echo "::error::The project for $framework did not get the tested library."
     exit 1
   fi
