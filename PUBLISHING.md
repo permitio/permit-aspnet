@@ -117,7 +117,7 @@ version, which can still select it.
 ## Check the result
 
 After a rehearsal, check that `validate`, `build` and `test-package` passed, that `publish`,
-`verify` and `notify` were skipped, and that the log of `test-package` names all three .NET
+`verify` and `notify` were skipped, and that the log of `test-package` names all four .NET
 versions.
 
 After a release, check that
