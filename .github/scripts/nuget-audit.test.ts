@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseNuget } from '#ci/nuget-audit.ts';
-import { InputError } from '#ci/slack.ts';
+import { InputError } from '#ci/pnpm-audit.ts';
 
-const fixtures = join(import.meta.dirname, 'testdata', 'security-slack');
+const fixtures = join(import.meta.dirname, 'testdata', 'audit');
 const clean = JSON.parse(readFileSync(join(fixtures, 'nuget-clean.json'), 'utf8'));
 const alert = JSON.parse(readFileSync(join(fixtures, 'nuget-alert.json'), 'utf8'));
 

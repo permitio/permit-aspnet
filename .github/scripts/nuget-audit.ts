@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import type { Finding } from '#ci/pnpm-audit.ts';
-import { InputError } from '#ci/slack.ts';
+import { type Finding, InputError } from '#ci/pnpm-audit.ts';
 
 const severities: readonly Finding['severity'][] = ['critical', 'high', 'moderate', 'low'];
 const solution = readFileSync(new URL('../../src/PermitSDK.AspNet.sln', import.meta.url), 'utf8');
-const projects = [...solution.matchAll(/^Project\(.+?\) = ".+?", "(.+?\.csproj)"/gmu)].map(
+export const projects = [...solution.matchAll(/^Project\(.+?\) = ".+?", "(.+?\.csproj)"/gmu)].map(
   (match) => basename((match[1] ?? '').replaceAll('\\', '/')),
 );
 

@@ -119,7 +119,6 @@ test('a tag that is not exactly the package version is refused', (context) => {
     const result = run({ RELEASE_TAG: tag });
     assert.equal(result.status, 1, tag);
     assert.match(result.stdout, /Release tags must be a version/u);
-    // The notify job trusts the commit only if this script reported a version.
     assert.equal(result.output, '');
   }
   assert.match(run({ GITHUB_REF: 'refs/heads/main' }).stdout, /Release tags must be a version/u);
@@ -691,7 +690,6 @@ esac`,
 });
 
 interface Step {
-  id?: string;
   if?: string;
   uses?: string;
   run?: string;
@@ -828,16 +826,6 @@ test('every release attempt is reported, also a failed one', () => {
   const { notify } = jobs;
   assert.deepEqual(notify?.needs, ['validate', 'build', 'test-package', 'publish', 'verify']);
   assert.equal(notify.if, "${{ always() && github.event_name == 'release' }}");
-  // The message must fit the workflow that released, but a rejected commit gets no secret.
-  assert.equal(
-    notify.steps?.[0]?.with?.['ref'],
-    "${{ needs.validate.outputs.version && github.sha || 'refs/heads/main' }}",
-  );
-  const post = notify.steps.find(({ id }) => id === 'post');
-  for (const name of notify.needs) {
-    const variable = `${name.toUpperCase().replace('-', '_')}_RESULT`;
-    assert.equal(post?.env?.[variable], `\${{ needs.${name}.result }}`);
-  }
 });
 
 test('the project keeps its symbols and a build that can be repeated', () => {

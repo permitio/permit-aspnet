@@ -1,7 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import { InputError } from '#ci/slack.ts';
 
 const severityOrder = ['critical', 'high', 'moderate', 'low', 'info'] as const;
+
+/** A report that a script cannot use. The message says why. */
+export class InputError extends Error {
+  override name = 'InputError';
+}
 
 export interface Finding {
   readonly severity: (typeof severityOrder)[number];

@@ -52,9 +52,14 @@ pnpm test
 
 The hooks check formatting, lint, types, lockfile consistency, workflows, shell scripts,
 spelling and secrets. The weekly scan checks NuGet and pnpm dependencies, Git history and the
-Dependabot queue. Run `node .github/scripts/slack-previews.ts` to render notification examples
-locally. The previews use synthetic data and a mock webhook and stay in the ignored
-`.github/scripts/slack-previews/` directory.
+Dependabot queue.
+
+The workflows post to Slack with the shared action `slack-notify` of
+[permitio/actions](https://github.com/permitio/actions). The `config` of the step says what the
+message reports. The one of the weekly scan also names each project of
+`src/PermitSDK.AspNet.sln`, so add a new project there. With `dry-run: true` the action posts
+nothing and has the message in its output `payload`. Never print the payload of the weekly scan,
+because the logs of this repository are public.
 
 ## Check package compatibility
 
