@@ -28,4 +28,4 @@ pnpm exec prek run --all-files
   `./generate_openapi.sh`. Keep generated output in sync with the configuration.
 - Review and commit lockfiles alongside dependency changes. Keep the private Node package
   at the root and workflow helpers in `.github/scripts`. Test notifications with synthetic data.
-- To upgrade an existing application to 2.0.1, follow [MIGRATION.md](MIGRATION.md).
+- For an existing application's 1.x to 2.0 upgrade, follow [MIGRATION.md](MIGRATION.md).
