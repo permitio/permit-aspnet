@@ -12,7 +12,8 @@ instructions below are for applications that already use this integration.
 
 ## Install
 
-The 2.0.0 package requires .NET 8 or later. From an ASP.NET Core application directory, run
+The package requires .NET 8 or later. If you use an older version, [update to 2.0.1][migration].
+From an ASP.NET Core application directory, run
 
 ```sh
 dotnet add package PermitSDK.AspNet
@@ -139,10 +140,10 @@ You can pass a `PermitOptions` instance directly to `AddPermit`. Its `BeforeSend
 runs before each PDP request. Keep credentials and request bodies out of logs. To call the
 PDP directly, inject `PermitSDK.AspNet.Services.PdpService`.
 
-## Request handling in this source tree
+## Request handling
 
-The following behavior describes the code on `main`. An installed NuGet package may
-differ. Keep authentication and the required user claim in your application policy.
+The middleware answers requests this way since version 2.0.1. Keep authentication and the
+required user claim in your application policy.
 
 | Middleware result                                | Response                                      |
 | ------------------------------------------------ | --------------------------------------------- |

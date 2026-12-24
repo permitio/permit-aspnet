@@ -1,22 +1,24 @@
-# Upgrade an existing application from 1.x to 2.0
+# Upgrade an existing application to 2.0.1
 
-This guide covers the [published 2.0.0 package][version]. It remains deprecated.
+This guide covers the [published 2.0.1 package][version]. It remains deprecated.
 For new applications, use the [maintained .NET SDK][sdk].
+
+From 1.x, follow every entry. From 2.0.0, only ASPNET-2-02 and ASPNET-2-04 apply.
 
 ## ASPNET-2-01 · Update the target framework
 
-Version 1.x targets .NET 6. Version 2.0.0 requires .NET 8 or later. Check the application,
+Version 1.x targets .NET 6. Version 2.0 requires .NET 8 or later. Check the application,
 test projects, SDK pin, build agents and deployment runtime. Upgrade the application to a
 compatible framework and run the existing tests before changing the middleware.
 
 ## ASPNET-2-02 · Update the package reference
 
 In each application using the middleware, update the existing `PermitSDK.AspNet` reference
-to `2.0.0`. If you manage versions centrally, edit the corresponding `PackageVersion` in
+to `2.0.1`. If you manage versions centrally, edit the corresponding `PackageVersion` in
 `Directory.Packages.props`. Otherwise, from the application project you can run
 
 ```sh
-dotnet add package PermitSDK.AspNet --version 2.0.0
+dotnet add package PermitSDK.AspNet --version 2.0.1
 ```
 
 Keep the existing `PermitSDK.AspNet` namespace, authentication setup and PDP configuration.
@@ -37,5 +39,23 @@ Test a user who has neither permission, each permission separately and both toge
 Include missing identity and tenant cases. Build the application and run its test suite
 before deploying it.
 
-[version]: https://www.nuget.org/packages/PermitSDK.AspNet/2.0.0
+## ASPNET-2-04 · Check the answers of protected endpoints
+
+Since version 2.0.1, an endpoint with a Permit check runs only after every check has passed.
+The README lists [the answers](README.md#request-handling). Check these points before you deploy.
+
+- **Public endpoints.** A request without a user key gets HTTP 401. Remove the Permit check from
+  an endpoint that anonymous users should reach.
+- **Middleware order.** Call `UseAuthentication` before `UsePermit`, or the middleware sees no user.
+- **Custom authentication.** The default user lookup skips an identity that is not authenticated.
+  In .NET, `new ClaimsIdentity(claims)` is not authenticated. Pass an authentication type, as in
+  `new ClaimsIdentity(claims, "MyScheme")`.
+- **All checks count.** This includes `[Permit]` on a Minimal API handler and `RequirePermit` on
+  `MapControllers()`. Make sure that your policy in Permit grants the access they ask for.
+- **Failures.** Clients and monitoring get HTTP 503 when the PDP fails. An invalid resource or
+  tenant gets HTTP 403.
+- **Configuration.** The application stops at startup if the API key is blank or `PdpUrl` is not a
+  plain HTTP or HTTPS address. If `PdpUrl` has a path, the requests now include all of it.
+
+[version]: https://www.nuget.org/packages/PermitSDK.AspNet/2.0.1
 [sdk]: https://github.com/permitio/permit-dotnet

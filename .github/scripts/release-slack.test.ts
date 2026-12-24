@@ -10,7 +10,9 @@ function release(tag = '1.2.3') {
     [SECRET_NAME]: WEBHOOK,
     GITHUB_EVENT_NAME: 'release',
     GITHUB_REF_NAME: tag,
+    VALIDATE_RESULT: 'success',
     BUILD_RESULT: 'success',
+    TEST_PACKAGE_RESULT: 'success',
     PUBLISH_RESULT: 'success',
     VERIFY_RESULT: 'success',
     RELEASE_TAG: tag,
@@ -20,7 +22,7 @@ function release(tag = '1.2.3') {
   };
 }
 
-for (const tag of ['1.2.3', '1.2.3-rc.1', '1.2.3-beta']) {
+for (const tag of ['1.2.3', '1.2.3-rc.1']) {
   test(`a verified ${tag} links to NuGet and GitHub`, async () => {
     const env = release(tag);
     const { io, recorded } = recordingIo(env);
@@ -65,6 +67,8 @@ test('malformed tags and mismatched release metadata cannot generate a package l
     release('1.2'),
     release('1.02.3'),
     release('1.0.0-rc.03'),
+    release('1.0.0-rc.0'),
+    release('1.0.0-beta'),
     release('1.2.3|unsafe'),
     { ...release(), RELEASE_PRERELEASE: 'true' },
     { ...release('1.2.3-rc.1'), RELEASE_PRERELEASE: 'false' },
