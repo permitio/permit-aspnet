@@ -1,9 +1,10 @@
-# Upgrade an existing application to 2.0.1
+# Upgrade an existing application to 2.0.2
 
-This guide covers the [published 2.0.1 package][version]. It remains deprecated.
+This guide covers the [published 2.0.2 package][version]. It remains deprecated.
 For new applications, use the [maintained .NET SDK][sdk].
 
-From 1.x, follow every entry. From 2.0.0, only ASPNET-2-02 and ASPNET-2-04 apply.
+From 1.x, follow every entry. From 2.0.0, only ASPNET-2-02, ASPNET-2-04
+and ASPNET-2-05 apply. From 2.0.1, only ASPNET-2-02 and ASPNET-2-05 apply.
 
 ## ASPNET-2-01 · Update the target framework
 
@@ -14,11 +15,11 @@ compatible framework and run the existing tests before changing the middleware.
 ## ASPNET-2-02 · Update the package reference
 
 In each application using the middleware, update the existing `PermitSDK.AspNet` reference
-to `2.0.1`. If you manage versions centrally, edit the corresponding `PackageVersion` in
+to `2.0.2`. If you manage versions centrally, edit the corresponding `PackageVersion` in
 `Directory.Packages.props`. Otherwise, from the application project you can run
 
 ```sh
-dotnet add package PermitSDK.AspNet --version 2.0.1
+dotnet add package PermitSDK.AspNet --version 2.0.2
 ```
 
 Keep the existing `PermitSDK.AspNet` namespace, authentication setup and PDP configuration.
@@ -57,5 +58,13 @@ The README lists [the answers](README.md#request-handling). Check these points b
 - **Configuration.** The application stops at startup if the API key is blank or `PdpUrl` is not a
   plain HTTP or HTTPS address. If `PdpUrl` has a path, the requests now include all of it.
 
-[version]: https://www.nuget.org/packages/PermitSDK.AspNet/2.0.1
+## ASPNET-2-05 · Check the proxy settings
+
+Since version 2.0.2, requests to a PDP on `localhost` or another loopback address use no
+proxy. The proxy settings of the environment still apply to a PDP on another host.
+
+An API key that an HTTP header cannot hold, for example with a line break, still stops the
+application at startup. The exception is now an `ArgumentException` without the key.
+
+[version]: https://www.nuget.org/packages/PermitSDK.AspNet/2.0.2
 [sdk]: https://github.com/permitio/permit-dotnet

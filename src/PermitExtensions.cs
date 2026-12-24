@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -34,7 +35,10 @@ public static class PermitExtensions
     /// </summary>
     /// <param name="services">Service collection</param>
     /// <param name="options">Permit SDK options</param>
-    /// <exception cref="InvalidOperationException">Invalid API key or PDP URL.</exception>
+    /// <exception cref="ArgumentException">
+    /// The API key can't be sent in an HTTP header.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">No API key, or an invalid PDP URL.</exception>
     /// <returns></returns>
     public static IServiceCollection AddPermit(this IServiceCollection services,
         PermitOptions options)
@@ -42,6 +46,13 @@ public static class PermitExtensions
         if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
             throw new InvalidOperationException("API key not set.");
+        }
+
+        if (!AuthenticationHeaderValue.TryParse($"Bearer {options.ApiKey}", out var authorization))
+        {
+            throw new ArgumentException(
+                "The API key can't be sent in an HTTP header. " +
+                "Check it for line breaks, quotes and commas.", nameof(options));
         }
 
         if (!Uri.TryCreate(options.PdpUrl, UriKind.Absolute, out var url)
@@ -57,10 +68,15 @@ public static class PermitExtensions
         var httpClientBuilder = services.AddHttpClient<PdpService>(client =>
         {
             client.BaseAddress = baseAddress;
-            client.DefaultRequestHeaders.Add("Authorization", $"Bearer {options.ApiKey}");
+            client.DefaultRequestHeaders.Authorization = authorization;
             client.DefaultRequestHeaders.Add("x-permit-sdk-language", "permitio-aspnet-sdk");
-        }).ConfigurePrimaryHttpMessageHandler(() =>
-            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            // Not url: on .NET 8, IsLoopback is false for LOCALHOST. This one is in lowercase.
+            UseProxy = !baseAddress.IsLoopback
+        });
 
         if (options.BeforeSendCallbackAsync != null)
         {

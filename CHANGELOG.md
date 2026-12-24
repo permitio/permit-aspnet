@@ -4,6 +4,17 @@ This history covers [published NuGet packages](https://www.nuget.org/packages/Pe
 The middleware is deprecated. For new development, see the
 [maintained .NET SDK](https://github.com/permitio/permit-dotnet).
 
+## [2.0.2](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.2)
+
+Update from 2.0.1 to this version. Your code still compiles. See
+[ASPNET-2-05](MIGRATION.md#aspnet-2-05--check-the-proxy-settings).
+
+### Changed
+
+- Requests to a PDP on `localhost` or another loopback address use no proxy.
+- `AddPermit` throws `ArgumentException` without the key, not `FormatException`, if an HTTP
+  header cannot hold the API key.
+
 ## [2.0.1](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.1)
 
 Update from 2.0.0 to this version. Your code still compiles, but some requests get another

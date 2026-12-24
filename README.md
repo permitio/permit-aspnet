@@ -12,7 +12,7 @@ instructions below are for applications that already use this integration.
 
 ## Install
 
-The package requires .NET 8 or later. If you use an older version, [update to 2.0.1][migration].
+The package requires .NET 8 or later. If you use an older version, [update to 2.0.2][migration].
 From an ASP.NET Core application directory, run
 
 ```sh
@@ -155,6 +155,8 @@ required user claim in your application policy.
 
 The PDP base URL accepts HTTP or HTTPS and an optional path prefix. Leave credentials,
 query parameters and fragments out of the URL. The client does not follow redirects.
+It uses the proxy of the environment, but not for a PDP on `localhost` or another
+loopback address.
 
 ## Test this repository
 

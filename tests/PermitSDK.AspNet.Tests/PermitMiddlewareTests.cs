@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
@@ -149,6 +152,95 @@ public class PermitMiddlewareTests(LoopbackServers servers) : IClassFixture<Loop
         var services = new ServiceCollection();
         Assert.Throws<InvalidOperationException>(() =>
             services.AddPermit(new PermitOptions { ApiKey = " " }));
+    }
+
+    [Theory]
+    [InlineData("synthetic\n")]
+    [InlineData("synthetic\r\nX-Other: 1")]
+    [InlineData("\"synthetic")]
+    [InlineData("synthetic\"key")]
+    [InlineData("synthetic,key")]
+    public void DoesNotRepeatAnInvalidApiKeyInTheError(string key)
+    {
+        var services = new ServiceCollection();
+        var error = Assert.Throws<ArgumentException>(() =>
+            services.AddPermit(new PermitOptions { ApiKey = key }));
+        Assert.StartsWith(
+            "The API key can't be sent in an HTTP header. " +
+            "Check it for line breaks, quotes and commas.", error.Message);
+        Assert.DoesNotContain("synthetic", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("localhost")]
+    public async Task AsksALoopbackPdpWithoutAProxy(string host)
+    {
+        await using var proxy = await DecisionServer.Start(allow: true);
+        await using var pdp = await DecisionServer.Start(allow: false);
+        Assert.False(await AskThroughProxy(proxy, pdp.Url.Replace("127.0.0.1", host)));
+        Assert.Equal(["/allowed"], pdp.Targets);
+        Assert.Empty(proxy.Targets);
+    }
+
+    [Fact]
+    public async Task AsksAPdpOnAnotherHostThroughTheProxy()
+    {
+        await using var proxy = await DecisionServer.Start(allow: true);
+        Assert.True(await AskThroughProxy(proxy, "http://pdp.example.test:7766"));
+        Assert.Equal(["http://pdp.example.test:7766/allowed"], proxy.Targets);
+    }
+
+    // The default proxy belongs to the process. The tests of this class run one after the other.
+    private static async Task<bool?> AskThroughProxy(DecisionServer proxy, string pdpUrl)
+    {
+        var services = new ServiceCollection();
+        services.AddPermit(new PermitOptions { ApiKey = "test-only", PdpUrl = pdpUrl });
+        await using var provider = services.BuildServiceProvider();
+        var previous = HttpClient.DefaultProxy;
+        HttpClient.DefaultProxy = new WebProxy(proxy.Url);
+        try
+        {
+            var result = await provider.GetRequiredService<PdpService>().AllowedAsync(
+                new AuthorizationQuery(
+                    "read", new { }, new Resource(null, null, null, "default", "article"), "test",
+                    new User(null, null, null, "alice", null)),
+                TestContext.Current.CancellationToken);
+            return result.Allow;
+        }
+        finally
+        {
+            HttpClient.DefaultProxy = previous;
+        }
+    }
+
+    private sealed class DecisionServer(WebApplication app) : IAsyncDisposable
+    {
+        public string Url => app.Urls.Single();
+        public ConcurrentQueue<string> Targets { get; } = new();
+
+        public static async Task<DecisionServer> Start(bool allow)
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            var server = new DecisionServer(builder.Build());
+            await server.Listen(allow);
+            return server;
+        }
+
+        private Task Listen(bool allow)
+        {
+            app.Urls.Add("http://127.0.0.1:0");
+            app.Run(context =>
+            {
+                var request = context.Features.GetRequiredFeature<IHttpRequestFeature>();
+                Targets.Enqueue(request.RawTarget);
+                return context.Response.WriteAsJsonAsync(new { allow }, context.RequestAborted);
+            });
+            return app.StartAsync(TestContext.Current.CancellationToken);
+        }
+
+        public ValueTask DisposeAsync() => app.DisposeAsync();
     }
 
     private sealed class ValidProvider : IPermitUserKeyProvider
