@@ -1,19 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$RUNNER_TEMP/nuget"
-sha256sum --check SHA256SUMS
-archive="PermitSDK.AspNet.$RELEASE_TAG.nupkg"
-gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
-gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
-  --predicate-type https://cyclonedx.org/bom
+# Compare what nuget.org publishes with the tested files, and check who built them.
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=.github/scripts/nuget.sh
+source "$scripts/nuget.sh"
 
-# NuGet signs the uploaded archive after accepting it. Its payload must remain unchanged.
-curl --fail --silent --show-error --retry 12 --retry-delay 15 --retry-all-errors \
-  --max-time 30 --proto '=https' --output published.nupkg \
-  "$NUGET_DOWNLOAD/permitsdk.aspnet/$RELEASE_TAG/permitsdk.aspnet.$RELEASE_TAG.nupkg"
-dotnet nuget verify published.nupkg --all
-unzip -q "$archive" -d built
-unzip -q published.nupkg -d published
-test -f published/.signature.p7s
-diff --recursive --brief --exclude=.signature.p7s built published
+cd "$RUNNER_TEMP/nuget"
+package=$package_id.$RELEASE_VERSION.nupkg
+symbols=$package_id.$RELEASE_VERSION.snupkg
+published=$(mktemp -d "$RUNNER_TEMP/published.XXXXXXXX")
+
+attested() {
+  gh attestation verify "$@" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" \
+    --signer-workflow "${GITHUB_WORKFLOW_REF%@*}"
+}
+attested "$package"
+attested "$symbols"
+attested "$package" --predicate-type https://cyclonedx.org/bom
+
+if ! wait_for fetch_package "$RELEASE_VERSION" "$published/$package"; then
+  fail "NuGet has no version $RELEASE_VERSION after 30 minutes. See PUBLISHING.md."
+fi
+if ! same_contents "$package" "$published/$package"; then
+  fail "NuGet has version $RELEASE_VERSION with other contents than the tested package."
+fi
+dotnet nuget verify "$published/$package" --all
+
+if ! wait_for fetch_symbols "$RELEASE_VERSION" "$published/$symbols"; then
+  fail "NuGet has no symbols for $RELEASE_VERSION after 30 minutes. The package itself is fine."
+fi
+if ! same_contents "$symbols" "$published/$symbols"; then
+  fail "NuGet has symbols for $RELEASE_VERSION with other contents than the tested ones."
+fi
+echo "NuGet has version $RELEASE_VERSION with the tested contents."

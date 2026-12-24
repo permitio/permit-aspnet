@@ -23,7 +23,9 @@ const PACKAGE = 'PermitSDK.AspNet';
 const REGISTRY_URL = `https://www.nuget.org/packages/${PACKAGE}`;
 
 export const RELEASE_JOBS = [
+  { name: 'Check the release', variable: 'VALIDATE_RESULT' },
   { name: 'Build and test', variable: 'BUILD_RESULT' },
+  { name: 'Install the package', variable: 'TEST_PACKAGE_RESULT' },
   { name: 'Publish to NuGet', variable: 'PUBLISH_RESULT' },
   { name: 'Verify NuGet package', variable: 'VERIFY_RESULT' },
 ] as const;
@@ -69,7 +71,7 @@ export function buildReleasePayload(env: Env): SlackPayload {
   const prerelease = matching(env, 'RELEASE_PRERELEASE', /^(?:true|false)$/u) === 'true';
   const number = '(?:0|[1-9][0-9]*)';
   const version = new RegExp(`^${number}\\.${number}\\.${number}`, 'u');
-  const suffix = new RegExp(`^-[a-z][a-z0-9-]*(?:\\.${number})?$`, 'u');
+  const suffix = /^-rc\.[1-9][0-9]*$/u;
   const label = tag.replace(version, '');
   if (!version.test(tag) || (prerelease ? !suffix.test(label) : label !== '')) {
     throw new InputError('The published tag must agree with the prerelease flag.');

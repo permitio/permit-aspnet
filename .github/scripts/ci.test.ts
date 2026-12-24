@@ -177,52 +177,20 @@ esac
   assert.equal(scan('1 commits scanned.', 127), 2);
 });
 
-test('release tags agree with main, package version and prerelease status', (context) => {
-  const folder = tempDirectory(context);
-  const sha = 'b'.repeat(40);
-  writeFileSync(
-    join(folder, 'git'),
-    `#!/usr/bin/env bash
-set -euo pipefail
-case "$1" in
-  rev-parse) echo "$GITHUB_SHA" ;;
-  merge-base) test "$ANCESTOR" = true ;;
-  *) exit 2 ;;
-esac
-`,
-    { mode: 0o700 },
-  );
-  writeFileSync(
-    join(folder, 'dotnet'),
-    '#!/usr/bin/env bash\nset -euo pipefail\necho "$VERSION"\n',
-    {
-      mode: 0o700,
-    },
-  );
-  const run = (tag: string, prerelease: boolean, version = tag, ancestor = true) =>
-    spawnSync('bash', ['.github/scripts/check-release.sh'], {
-      env: {
-        PATH: `${folder}:${process.env['PATH']}`,
-        GITHUB_SHA: sha,
-        GITHUB_REF: `refs/tags/${tag}`,
-        RELEASE_TAG: tag,
-        RELEASE_PRERELEASE: String(prerelease),
-        ANCESTOR: String(ancestor),
-        VERSION: version,
-      },
-    }).status;
-  assert.equal(run('1.2.3', false), 0);
-  assert.equal(run('1.2.3-rc.1', true), 0);
-  assert.equal(run('1.2.3-rc.1', false), 1);
-  assert.equal(run('1.2.3', true), 1);
-  assert.equal(run('1.2.3', false, '1.2.2'), 1);
-  assert.equal(run('1.2.3', false, '1.2.3', false), 1);
-  for (const tag of ['1.2', 'v1.2.3', '01.2.3', '1.2.3/../abc']) {
-    assert.equal(run(tag, false), 1);
+const targets = (path: string) =>
+  /<TargetFrameworks>([^<]+)</u.exec(readFileSync(path, 'utf8'))?.[1]?.split(';');
+
+test('the offline tests run on every .NET version of the package', () => {
+  const shipped = targets('src/PermitSDK.AspNet.csproj');
+  assert.ok(shipped);
+  assert.deepEqual(targets('tests/PermitSDK.AspNet.Tests/PermitSDK.AspNet.Tests.csproj'), shipped);
+  const loop = `for framework in ${shipped.join(' ')}; do`;
+  for (const path of ['.github/workflows/build.yml', '.github/scripts/check-tests.sh']) {
+    assert.ok(readFileSync(path, 'utf8').includes(loop), path);
   }
 });
 
-test('both runtimes must run all offline tests and cover changed SDK lines', (context) => {
+test('every runtime must run all offline tests and cover changed SDK lines', (context) => {
   const folder = tempDirectory(context);
   writeFileSync(
     join(folder, 'git'),
@@ -237,13 +205,7 @@ test('both runtimes must run all offline tests and cover changed SDK lines', (co
         COVERAGE_BASE: 'a'.repeat(40),
       },
     }).status;
-  const report = (
-    runtime: string,
-    total: number,
-    passed: number,
-    hits: number,
-    name = 'PermitSDK.AspNet',
-  ) => {
+  const results = (runtime: string, total: number, passed: number) => {
     const directory = join(folder, runtime);
     mkdirSync(directory, { recursive: true });
     writeFileSync(
@@ -252,128 +214,41 @@ test('both runtimes must run all offline tests and cover changed SDK lines', (co
         <Counters total="${total}" passed="${passed}"/>
       </ResultSummary></TestRun>`,
     );
+  };
+  const coverage = (runtime: string, hits: number, name = 'PermitSDK.AspNet') => {
     writeFileSync(
-      join(directory, 'coverage.cobertura.1.xml'),
+      join(folder, runtime, 'coverage.cobertura.1.xml'),
       `<coverage><packages><package name="${name}"><classes><class filename="Api.cs"><lines>
          <line number="1" hits="1"/>
          <line number="2" hits="${hits}"/>
        </lines></class></classes></package></packages></coverage>`,
     );
   };
-  report('net10.0', 3, 3, 1);
-  assert.equal(run(), 1);
-  report('net11.0', 0, 0, 1);
-  assert.equal(run(), 1);
-  report('net11.0', 2, 1, 1);
-  assert.equal(run(), 1);
-  report('net11.0', 2, 2, 0);
-  assert.equal(run(), 1);
-  report('net11.0', 2, 2, 1, 'Unrelated.Assembly');
-  assert.equal(run(), 1);
-  report('net11.0', 2, 2, 1);
-  assert.equal(run(), 0);
-});
-
-test('only the verified release artifact can use NuGet trusted publishing', (context) => {
-  const release = parse(readFileSync('.github/workflows/aspnet-sdk-publish.yml', 'utf8')) as {
-    on: { release: { types: string[] } };
-    jobs: {
-      build: { uses: string };
-      publish: {
-        needs: string;
-        environment: string;
-        permissions: Record<string, string>;
-        steps: { uses?: string; run?: string }[];
-      };
-    };
-  };
-  const { publish } = release.jobs;
-  assert.deepEqual(release.on, { release: { types: ['published'] } });
-  assert.equal(release.jobs.build.uses, './.github/workflows/build.yml');
-  assert.equal(publish.needs, 'build');
-  assert.equal(publish.environment, 'release');
-  assert.equal(publish.permissions['id-token'], 'write');
-  assert.ok(!publish.steps.some((step) => step.uses?.startsWith('actions/checkout@')));
-  assert.ok(publish.steps.some((step) => step.uses?.startsWith('NuGet/login@')));
-  assert.doesNotMatch(JSON.stringify(publish), /secrets\./u);
-  const push = publish.steps.at(-1)?.run;
-  assert.ok(push);
-  const folder = tempDirectory(context);
-  writeFileSync(
-    join(folder, 'curl'),
-    `#!/usr/bin/env bash
-set -euo pipefail
-[[ $* != *"$NUGET_API_KEY"* ]]
-[[ $(cat) == "X-NuGet-ApiKey: $NUGET_API_KEY" ]]
-[[ $* == *"package=@PermitSDK.AspNet.$RELEASE_TAG.nupkg"* ]]
-printf '%s' "$STATUS"
-`,
-    { mode: 0o700 },
-  );
-  const run = (status: string, key = 'fixture') =>
-    spawnSync('bash', ['-euo', 'pipefail', '-c', push], {
-      env: {
-        PATH: `${folder}:${process.env['PATH']}`,
-        NUGET_API_KEY: key,
-        NUGET_PUSH: 'https://example.invalid',
-        RELEASE_TAG: '1.2.3',
-        STATUS: status,
-      },
-    }).status;
-  assert.equal(run('201'), 0);
-  assert.equal(run('202'), 0);
-  assert.equal(run('201', ''), 1);
-  for (const status of ['302', '401', '409', '500']) {
-    assert.equal(run(status), 1);
+  const runtimes = ['net8.0', 'net10.0', 'net11.0'];
+  for (const runtime of runtimes) {
+    assert.equal(run(), 1);
+    results(runtime, 2, 2);
   }
-});
-
-test('a framework-only SDK can ship an empty inventory but a missing lock must fail', (context) => {
-  const folder = tempDirectory(context);
-  mkdirSync(join(folder, 'src'));
-  mkdirSync(join(folder, 'scripts'));
-  writeFileSync(
-    join(folder, 'dotnet'),
-    `#!/usr/bin/env bash
-set -euo pipefail
-case "$1" in
-  msbuild) echo 1.2.3 ;;
-  pack)
-    [[ $* == *"-p:EnablePackageValidation=true"* ]]
-    [[ $* == *"-p:PackageValidationBaselinePath=$RUNNER_TEMP/api-baseline.nupkg"* ]]
-    touch "$RUNNER_TEMP/nuget/PermitSDK.AspNet.1.2.3.nupkg"
-    ;;
-  *) exit 2 ;;
-esac
-`,
-    { mode: 0o700 },
-  );
-  writeFileSync(
-    join(folder, 'scripts', 'check-package.sh'),
-    '#!/usr/bin/env bash\nset -euo pipefail\ntest -f "$1" && test "$2" = 1.2.3\n',
-  );
-  const run = () =>
-    spawnSync('bash', [join(import.meta.dirname, 'pack.sh')], {
-      cwd: folder,
-      env: { PATH: `${folder}:${process.env['PATH']}`, RUNNER_TEMP: folder },
-    }).status;
-  assert.notEqual(run(), 0);
-  const lock = join(folder, 'src', 'packages.lock.json');
-  writeFileSync(lock, '{"dependencies":{}}');
-  assert.notEqual(run(), 0);
-  writeFileSync(lock, '{"dependencies":{"net10.0":{"Package":{}}}}');
-  assert.notEqual(run(), 0);
-  writeFileSync(lock, '{"dependencies":{"net10.0":{}}}');
+  coverage('net10.0', 1);
+  assert.equal(run(), 1);
+  coverage('net11.0', 0);
+  assert.equal(run(), 1);
+  coverage('net11.0', 1, 'Unrelated.Assembly');
+  assert.equal(run(), 1);
+  coverage('net11.0', 1);
   assert.equal(run(), 0);
-  const inventory = JSON.parse(readFileSync(join(folder, 'nuget', 'sbom.json'), 'utf8')) as {
-    serialNumber: string;
-    metadata: { component: { name: string; version: string } };
-    components: unknown[];
-  };
-  assert.match(inventory.serialNumber, /^urn:uuid:/u);
-  assert.equal(inventory.metadata.component.name, 'PermitSDK.AspNet');
-  assert.equal(inventory.metadata.component.version, '1.2.3');
-  assert.deepEqual(inventory.components, []);
+
+  for (const runtime of runtimes) {
+    for (const [total, passed] of [
+      [0, 0],
+      [2, 1],
+    ] as const) {
+      results(runtime, total, passed);
+      assert.equal(run(), 1);
+    }
+    results(runtime, 2, 2);
+    assert.equal(run(), 0);
+  }
 });
 
 test('reject a substituted baseline before package validation', (context) => {

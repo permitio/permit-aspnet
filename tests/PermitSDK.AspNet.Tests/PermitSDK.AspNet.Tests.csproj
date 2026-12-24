@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,7 +11,10 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
-    <PackageReference Include="coverlet.MTP" Version="10.1.1" />
     <ProjectReference Include="../../src/PermitSDK.AspNet.csproj" />
+  </ItemGroup>
+  <!-- Coverlet brings System.Text.Json 10, which would replace the one of .NET 8 in the tests. -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'net8.0'">
+    <PackageReference Include="coverlet.MTP" Version="10.1.1" />
   </ItemGroup>
 </Project>

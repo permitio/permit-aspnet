@@ -5,12 +5,16 @@ import { RUNNER_ENV, WEBHOOK } from '#ci/slack-testing.ts';
 
 const workflow = 'aspnet-sdk-publish.yml';
 const job = 'notify';
+const stopped = { PUBLISH_RESULT: 'skipped', VERIFY_RESULT: 'skipped' };
+const notBuilt = { ...stopped, TEST_PACKAGE_RESULT: 'skipped' };
 const release = {
   ...RUNNER_ENV,
   [SECRET_NAME]: WEBHOOK,
   GITHUB_EVENT_NAME: 'release',
   GITHUB_REF_NAME: '1.2.3',
+  VALIDATE_RESULT: 'success',
   BUILD_RESULT: 'success',
+  TEST_PACKAGE_RESULT: 'success',
   PUBLISH_RESULT: 'success',
   VERIFY_RESULT: 'success',
   RELEASE_TAG: '1.2.3',
@@ -51,14 +55,21 @@ export const RELEASE_PREVIEWS: MessagePreview[] = [
         run: main,
       },
       {
+        name: 'refused',
+        when: 'The tag, commit, changelog, CI or approval was not in order.',
+        env: { ...release, ...notBuilt, VALIDATE_RESULT: 'failure', BUILD_RESULT: 'skipped' },
+        run: main,
+      },
+      {
         name: 'build-failed',
         when: 'The build failed its checks.',
-        env: {
-          ...release,
-          BUILD_RESULT: 'failure',
-          PUBLISH_RESULT: 'skipped',
-          VERIFY_RESULT: 'skipped',
-        },
+        env: { ...release, ...notBuilt, BUILD_RESULT: 'failure' },
+        run: main,
+      },
+      {
+        name: 'install-failed',
+        when: 'The package did not work in a new project.',
+        env: { ...release, ...stopped, TEST_PACKAGE_RESULT: 'failure' },
         run: main,
       },
       {
@@ -70,12 +81,7 @@ export const RELEASE_PREVIEWS: MessagePreview[] = [
       {
         name: 'cancelled',
         when: 'GitHub cancelled the release.',
-        env: {
-          ...release,
-          BUILD_RESULT: 'cancelled',
-          PUBLISH_RESULT: 'skipped',
-          VERIFY_RESULT: 'skipped',
-        },
+        env: { ...release, ...notBuilt, BUILD_RESULT: 'cancelled' },
         run: main,
       },
       {

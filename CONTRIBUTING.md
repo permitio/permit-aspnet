@@ -1,7 +1,7 @@
 # Contributing to the ASP.NET Core middleware
 
-Use the .NET SDK pinned in [global.json](global.json) alongside .NET SDK 10.0.405.
-The library targets .NET 8, 10 and 11. The test project runs on .NET 10 and 11.
+Use the .NET SDK pinned in [global.json](global.json) alongside .NET SDKs 8.0.428 and 10.0.405.
+The library targets .NET 8, 10 and 11, and the test project runs on each of them.
 Run commands from the repository root.
 
 ## Build and test locally
@@ -65,33 +65,23 @@ The scripts check the reference package's checksum and signature before comparin
 ```sh
 export RUNNER_TEMP="$(mktemp -d)"
 bash .github/scripts/fetch-baseline.sh
-bash .github/scripts/pack.sh
+GITHUB_OUTPUT="$RUNNER_TEMP/output" bash .github/scripts/pack.sh
 ```
 
 The package and dependency inventory stay in `$RUNNER_TEMP/nuget`. Neither script publishes.
+CI also installs that package in new applications on .NET 8, 9, 10 and 11. With those SDKs
+installed, run `bash .github/scripts/consumer.sh "$RUNNER_TEMP/nuget"` to do the same.
 
 ## Pull requests
 
 Open a pull request against `main` with the behavior change, tests and any compatibility
-considerations. Add or update tests and examples for public API changes. CI checks both
-test targets and requires at least 70% coverage of changed executable lines in handwritten
-middleware code. Use the [security policy](SECURITY.md) for vulnerability reports.
+considerations. Add or update tests and examples for public API changes. CI runs the tests on
+.NET 8, 10 and 11. On .NET 10 and 11 it requires at least 70% coverage of changed executable
+lines in handwritten middleware code. Use the [security policy](SECURITY.md) for vulnerability
+reports.
 
 ## Publishing to NuGet
 
-Merging to `main` runs checks. A published GitHub release triggers
-[the publishing workflow](.github/workflows/aspnet-sdk-publish.yml).
-
-Before publishing, the package owner must configure a NuGet trusted publishing policy for
-`permitio/permit-aspnet`, workflow `aspnet-sdk-publish.yml` and environment `release`.
-Set the GitHub Actions variable `NUGET_USER` to the associated NuGet username. The publish
-job uses GitHub OIDC to obtain a short-lived credential.
-
-A release tag must reference a commit on `main` and match `PackageVersion` in
-`src/PermitSDK.AspNet.csproj`. Use a numeric version such as `1.2.3` or mark a tag such
-as `1.2.3-rc.1` as a prerelease. Keep the
-[changelog](CHANGELOG.md) aligned with published versions.
-
-The workflow builds and tests the middleware, attests the package, publishes it and verifies
-the NuGet signature and package contents. If publishing or verification fails, check
-[the registry](https://www.nuget.org/packages/PermitSDK.AspNet) before retrying.
+Merging to `main` runs checks and publishes nothing. A published GitHub release starts the release
+workflow, and a person approves it. [Publishing the middleware](PUBLISHING.md) describes how to
+prepare, rehearse, release and rerun, and what to check afterwards.

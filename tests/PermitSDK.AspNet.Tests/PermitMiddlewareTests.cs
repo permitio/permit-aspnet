@@ -30,6 +30,10 @@ public class PermitMiddlewareTests(LoopbackServers servers) : IClassFixture<Loop
     [InlineData("both?identity=sub", 403)]
     [InlineData("invalid-action?identity=sub", 403)]
     [InlineData("invalid-type?identity=sub", 403)]
+    [InlineData("attribute", 401)]
+    [InlineData("attribute?identity=sub", 200)]
+    [InlineData("mapped", 401)]
+    [InlineData("mapped?identity=sub", 200)]
     [InlineData("controller/read", 401)]
     [InlineData("controller/read?identity=sub", 200)]
     [InlineData("controller/write?identity=sub", 403)]
@@ -190,6 +194,11 @@ public sealed class ArticleController : ControllerBase
     public string Denied() => "endpoint";
 }
 
+public sealed class MappedController : ControllerBase
+{
+    public string Read() => "endpoint";
+}
+
 public sealed class LoopbackServers : IAsyncLifetime
 {
     private readonly WebApplication pdp = Builder().Build();
@@ -250,6 +259,9 @@ public sealed class LoopbackServers : IAsyncLifetime
         });
         app.UsePermit();
         app.MapControllers();
+        app.MapControllerRoute("mapped", "mapped", new { controller = "Mapped", action = "Read" })
+            .RequirePermit("read", "article");
+        app.MapGet("/attribute", [Permit("read", "article")] () => "endpoint");
         app.MapGet("/public", () => "endpoint");
         app.MapGet("/read", () => "endpoint").RequirePermit("read", "article");
         app.MapGet("/write", () => "endpoint").RequirePermit("write", "article");

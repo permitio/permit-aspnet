@@ -4,6 +4,38 @@ This history covers [published NuGet packages](https://www.nuget.org/packages/Pe
 The middleware is deprecated. For new development, see the
 [maintained .NET SDK](https://github.com/permitio/permit-dotnet).
 
+## [2.0.1](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.1)
+
+Update from 2.0.0 to this version. Your code still compiles, but some requests get another
+answer. Follow [ASPNET-2-04](MIGRATION.md#aspnet-2-04--check-the-answers-of-protected-endpoints)
+before you deploy it.
+
+### Changed
+
+- An endpoint with a Permit check answers HTTP 401 if the request has no user key.
+- The default user lookup reads claims only from an authenticated identity.
+- An endpoint runs only after all its Permit checks have passed, `[Permit]` on a Minimal API handler
+  and `RequirePermit` on mapped controllers included.
+- An endpoint answers HTTP 503 if the PDP cannot be reached, fails or sends an invalid answer.
+- An endpoint answers HTTP 403 if a configured resource key or tenant is empty, or if its header or
+  query parameter appears more than once. A body path selects only a string or a number.
+- `AddPermit` throws an exception if the API key is blank or `PdpUrl` is not an HTTP or HTTPS
+  address. The address cannot contain credentials, a query or a fragment.
+- Requests to the PDP follow no redirects, keep no cookies and end when the client disconnects.
+- The middleware logs the type of a PDP or provider error without its message. It no longer logs the
+  reason that the PDP gives for a decision.
+
+### Fixed
+
+- `PdpUrl` keeps its whole path, with or without a slash at the end.
+- Spaces around the commas in a list of actions are ignored.
+- A body that is not valid JSON gets HTTP 403 instead of an exception.
+
+### Added
+
+- Builds for .NET 10 and 11 beside .NET 8.
+- Debugging symbols on nuget.org.
+
 ## [2.0.0](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.0)
 
 - Moved the library from .NET 6 to .NET 8.
