@@ -21,6 +21,25 @@ Update from 2.0.0 to this version. Your code still compiles, but some requests g
 answer. Follow [ASPNET-2-04](MIGRATION.md#aspnet-2-04--check-the-answers-of-protected-endpoints)
 before you deploy it.
 
+### Security
+
+In versions before 2.0.1, an endpoint with a Permit check can run although no check allowed it.
+Update every application that uses one of them.
+
+- **All versions before 2.0.1:** if a request has no user key, the endpoint runs and the middleware
+  does not ask the PDP. This happens for an anonymous request, for a signed-in user without a
+  supported claim, and when your `GlobalUserKeyProviderType` returns `null` or throws an exception.
+- **All versions before 2.0.1:** the default user lookup accepts the claims of an identity that is
+  not authenticated.
+- **Only 2.0.0:** `[Permit]` on a Minimal API handler and `RequirePermit` on mapped controllers are
+  ignored, so these endpoints run for every user.
+- **Only 1.0.0 and 1.1.0:** requests share the resource key. A check can use the key of an earlier
+  request. After a request without its resource key, protected endpoints answer HTTP 500 until the
+  application restarts.
+
+The [security advisory](https://github.com/permitio/permit-aspnet/security/advisories/GHSA-f8m9-hch8-gwxj)
+says how to check your application, and what to do if you can't update yet.
+
 ### Changed
 
 - An endpoint with a Permit check answers HTTP 401 if the request has no user key.
