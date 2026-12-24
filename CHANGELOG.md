@@ -12,8 +12,8 @@ Update from 2.0.1 to this version. Your code still compiles. See
 ### Changed
 
 - Requests to a PDP on `localhost` or another loopback address use no proxy.
-- `AddPermit` throws `ArgumentException` without the key, not `FormatException`, if an HTTP
-  header cannot hold the API key.
+- `AddPermit` throws `ArgumentException` if the API key has a line break, an unpaired quote or a
+  comma. The exception does not contain the key. Before, `UsePermit` threw `FormatException`.
 
 ## [2.0.1](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.1)
 

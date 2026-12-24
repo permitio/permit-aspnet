@@ -61,10 +61,11 @@ The README lists [the answers](README.md#request-handling). Check these points b
 ## ASPNET-2-05 · Check the proxy settings
 
 Since version 2.0.2, requests to a PDP on `localhost` or another loopback address use no
-proxy. The proxy settings of the environment still apply to a PDP on another host.
+proxy. The proxy settings of the environment still apply to a PDP on another host. A name such as
+`pdp.localhost` counts as another host.
 
-An API key that an HTTP header cannot hold, for example with a line break, still stops the
-application at startup. The exception is now an `ArgumentException` without the key.
+An API key with a line break, an unpaired quote or a comma still stops the application at
+startup. `AddPermit` now throws an `ArgumentException` that does not contain the key.
 
 [version]: https://www.nuget.org/packages/PermitSDK.AspNet/2.0.2
 [sdk]: https://github.com/permitio/permit-dotnet
