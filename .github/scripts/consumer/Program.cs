@@ -26,9 +26,12 @@ pdp.MapPost("/allowed", (JsonElement query) =>
     new { allow = query.GetProperty("user").GetProperty("key").GetString() == "reader" });
 await pdp.StartAsync();
 
+// Nothing listens at this proxy. On .NET 8, Uri.IsLoopback is false for a host in capitals, but
+// the middleware must not use a proxy for it either.
+HttpClient.DefaultProxy = new WebProxy("http://127.0.0.1:1");
+string pdpUrl = pdp.Urls.Single().Replace("127.0.0.1", "LOCALHOST");
 WebApplicationBuilder builder = WebApplication.CreateBuilder();
-builder.Services.AddPermit(
-    new PermitOptions { ApiKey = "placeholder", PdpUrl = pdp.Urls.Single() });
+builder.Services.AddPermit(new PermitOptions { ApiKey = "placeholder", PdpUrl = pdpUrl });
 await using WebApplication app = builder.Build();
 app.Urls.Add(AnyPort);
 app.Use((context, next) =>
@@ -48,7 +51,10 @@ app.MapGet("/documents/{id}", (string id) => id)
     .RequirePermit("read", "document", check => check.ResourceKeyFromRoute = "id");
 await app.StartAsync();
 
-using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+{
+    BaseAddress = new Uri(app.Urls.Single()),
+};
 foreach ((string path, string? user, HttpStatusCode answer) in new[]
 {
     ("/open", null, HttpStatusCode.OK),

@@ -63,7 +63,7 @@ because the logs of this repository are public.
 
 ## Check package compatibility
 
-CI compares the public API with the published 2.0.0 package. To run the same check locally
+CI compares the public API with the published 2.0.1 package. To run the same check locally
 after building in Release mode, use Bash with `curl`, `sha256sum`, `jq`, `unzip` and Node.js.
 The scripts check the reference package's checksum and signature before comparing the APIs.
 

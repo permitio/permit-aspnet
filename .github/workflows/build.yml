@@ -91,7 +91,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           overwrite: true
-      - name: Verify the published 2.0.0 API baseline
+      - name: Verify the published 2.0.1 API baseline
         run: bash .github/scripts/fetch-baseline.sh
       - name: Validate API compatibility, inspect the package and list its dependencies
         id: pack

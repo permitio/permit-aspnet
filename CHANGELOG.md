@@ -4,11 +4,41 @@ This history covers [published NuGet packages](https://www.nuget.org/packages/Pe
 The middleware is deprecated. For new development, see the
 [maintained .NET SDK](https://github.com/permitio/permit-dotnet).
 
+## [2.0.2](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.2)
+
+Update from 2.0.1 to this version. Your code still compiles. See
+[ASPNET-2-05](MIGRATION.md#aspnet-2-05--check-the-proxy-settings).
+
+### Changed
+
+- Requests to a PDP on `localhost` or another loopback address use no proxy.
+- `AddPermit` throws `ArgumentException` if the API key has a line break, an unpaired quote or a
+  comma. The exception does not contain the key. Before, `UsePermit` threw `FormatException`.
+
 ## [2.0.1](https://www.nuget.org/packages/PermitSDK.AspNet/2.0.1)
 
 Update from 2.0.0 to this version. Your code still compiles, but some requests get another
 answer. Follow [ASPNET-2-04](MIGRATION.md#aspnet-2-04--check-the-answers-of-protected-endpoints)
 before you deploy it.
+
+### Security
+
+In versions before 2.0.1, an endpoint with a Permit check can run although no check allowed it.
+Update every application that uses one of them.
+
+- **All versions before 2.0.1:** if a request has no user key, the endpoint runs and the middleware
+  does not ask the PDP. This happens for an anonymous request, for a signed-in user without a
+  supported claim, and when your `GlobalUserKeyProviderType` returns `null` or throws an exception.
+- **All versions before 2.0.1:** the default user lookup accepts the claims of an identity that is
+  not authenticated.
+- **Only 2.0.0:** `[Permit]` on a Minimal API handler and `RequirePermit` on mapped controllers are
+  ignored, so these endpoints run for every user.
+- **Only 1.0.0 and 1.1.0:** requests share the resource key. A check can use the key of an earlier
+  request. After a request without its resource key, protected endpoints answer HTTP 500 until the
+  application restarts.
+
+The [security advisory](https://github.com/permitio/permit-aspnet/security/advisories/GHSA-f8m9-hch8-gwxj)
+says how to check your application, and what to do if you can't update yet.
 
 ### Changed
 

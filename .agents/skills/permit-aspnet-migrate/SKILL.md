@@ -1,14 +1,15 @@
 ---
 name: permit-aspnet-migrate
-description: Upgrade an ASP.NET Core application from PermitSDK.AspNet 1.x or 2.0.0 to 2.0.1.
+description: Upgrade an ASP.NET Core application from PermitSDK.AspNet 1.x or 2.0.x to 2.0.2.
 ---
 
-# Upgrade PermitSDK.AspNet consumers to 2.0.1
+# Upgrade PermitSDK.AspNet consumers to 2.0.2
 
 Read the [migration guide](../../../MIGRATION.md) and report results by its stable entry IDs.
 Apply it to the requested consumer projects. This middleware is deprecated. Keep the
 [maintained SDK](https://github.com/permitio/permit-dotnet) recommendation visible.
-An application on 2.0.0 needs only ASPNET-2-02 and ASPNET-2-04.
+An application on 2.0.0 needs only ASPNET-2-02, ASPNET-2-04 and ASPNET-2-05, one on 2.0.1
+only ASPNET-2-02 and ASPNET-2-05.
 
 1. For ASPNET-2-01, inspect the consuming projects, test targets, SDK pin, CI and hosting runtime.
    Preserve existing compatible targets. If a target is older than .NET 8, establish which
@@ -24,5 +25,7 @@ An application on 2.0.0 needs only ASPNET-2-02 and ASPNET-2-04.
    reach, and identities created without an authentication type. Ask the policy owner before
    removing a check. Test each endpoint without a user, with a denied and an allowed user, and
    with a PDP that fails.
-5. Run the consuming project's build and test commands. Report changes, unresolved decisions
+5. For ASPNET-2-05, find the host of the PDP and the proxy settings of the application's
+   environment. Report it if a proxy is meant to see the requests to a PDP on `localhost`.
+6. Run the consuming project's build and test commands. Report changes, unresolved decisions
    and test results. Keep API keys out of source, test output and summaries.
